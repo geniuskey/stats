@@ -414,6 +414,27 @@ p {
 .born-field { display: grid; gap: 4px; font-size: 12.5px; color: var(--text-secondary); margin-bottom: 10px; }
 .born-field input, .born-field select { width: 100%; font-size: 16px; }
 .born-field .seg { justify-self: start; }
+.born-combo { position: relative; }
+.born-combo-list {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 31;
+  margin: 0;
+  padding: 4px;
+  list-style: none;
+  max-height: 240px;
+  overflow-y: auto;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+}
+.born-combo-list li { display: flex; justify-content: space-between; gap: 8px; padding: 7px 10px; border-radius: 7px; font-size: 14px; color: var(--text-primary); cursor: pointer; }
+.born-combo-list li small { color: var(--text-muted); font-size: 12px; }
+.born-combo-list li[aria-selected="true"], .born-combo-list li:hover { background: var(--surface-2); }
+.born-combo-list li.born-combo-none { color: var(--text-muted); cursor: default; background: none; }
 .born-row { align-items: center; }
 .born-row .born-save { height: 36px; }
 .born-more { font-size: 13px; margin-left: 6px; }
