@@ -29,6 +29,13 @@ interface M { key: string; label: string; format: Fmt; kind: ScaleKind; breaks: 
 const tm = (key: string): M => ({ ...(TIME_METRICS.find((m) => m.key === key) as TimeMetric), time: true });
 const groups: { title: string; src: string; metrics: M[] }[] = [
   {
+    title: "동네 찾기", src: `실거래 ${ymLabel(hm.period[0])}~${ymLabel(hm.period[1])} + 인구 추계`,
+    metrics: [
+      { key: "find", label: "예산·조건으로 찾기", format: "pct", kind: "seq", breaks: [0.05, 0.25, 0.5, 0.75],
+        desc: "색: 고른 면적대의 최근 12개월 아파트 거래 중 예산 안에 드는 비율. 회색은 조건에 안 맞거나 거래가 적은 곳.", values: {} },
+    ],
+  },
+  {
     title: "이사 흐름", src: `행안부 전입신고 ${ymLabel(mm.period[0])}~${ymLabel(mm.period[1])}`,
     metrics: [
       { key: "rate", label: "전체", format: "dec1", kind: "div", breaks: [-10, -5, -2, 2, 5, 10],
@@ -98,6 +105,15 @@ const payload = {
   },
   moveNet: Object.fromEntries(Object.entries(MV).map(([id, r]: any) => [id, { all: r.net, kids: r.kids, youth: r.youth, mid: r.mid, pre: r.pre, old: r.old }])),
   base,
+  find: (() => {
+    const hd = (housingSgg as any).dist;
+    return {
+      qs: hd.qs, bands: hd.bands, sale: hd.sale, jeonse: hd.jeonse,
+      // [2045년 인구 변화, 청년 순이동(1천 명당), 지속가능성 지수, 순위, 전망]
+      pop: Object.fromEntries(regs.map((r) => [r.id, [r4(r.m.ch2045), r.m.youngMig ?? null, r.m.index, r.m.rank, r.m.outlook]])),
+      nRank: regs.length, end,
+    };
+  })(),
   groups: groups.map((g) => ({
     title: g.title, src: g.src,
     metrics: g.metrics.map((m) => ({ ...m, bins: makeBins(m.breaks, m.kind, m.format, m.mid).map((b) => ({ color: b.color, label: b.label, lo: b.lo, hi: b.hi })) })),
@@ -118,6 +134,7 @@ const json = JSON.stringify(payload).replace(/</g, "\\u003c");
       <div class="map-legend" id="mp-legend"></div>
       <p class="small muted" id="mp-desc"></p>
       <div class="map-flow" id="mp-flow" hidden></div>
+      <div class="mp-find" id="mp-find" hidden></div>
       <div class="map-detail" id="mp-detail" hidden></div>
     </aside>
     <div class="map-wrap">
@@ -248,6 +265,38 @@ const json = JSON.stringify(payload).replace(/</g, "\\u003c");
     box-shadow: 0 6px 22px rgba(0, 0, 0, 0.14);
   }
   .map-info[hidden] { display: none; }
+  .mp-find { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--border, rgba(127, 127, 127, 0.25)); border-radius: 12px; }
+  .mp-find[hidden] { display: none; }
+  :global(.mp-find input[type="range"]) { width: 100%; accent-color: var(--series-1); }
+  :global(.mp-find select) { font: inherit; font-size: 13px; padding: 4px 6px; border-radius: 8px; border: 1px solid var(--border, rgba(127, 127, 127, 0.35)); background: var(--surface-2); color: var(--text-primary); max-width: 190px; }
+  :global(.mp-f-row) { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: var(--text-secondary); }
+  :global(.mp-f-row b) { font-size: 20px; color: var(--text-primary); font-variant-numeric: tabular-nums; }
+  :global(.mp-f-check) { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--text-secondary); }
+  :global(.mp-f-res) { display: grid; gap: 8px; border-top: 1px solid var(--border, rgba(127, 127, 127, 0.2)); padding-top: 10px; }
+  :global(.mp-f-sum) { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-secondary); }
+  :global(.mp-f-sum b) { color: var(--text-primary); font-size: 15px; }
+  :global(.mp-f-sort button) { font-size: 12px; padding: 4px 8px; }
+  :global(.mp-f-list) { display: grid; gap: 2px; max-height: 340px; overflow-y: auto; }
+  :global(.mp-f-item) { display: grid; grid-template-columns: minmax(0, 1fr) 56px 54px; align-items: center; column-gap: 6px; padding: 4px 6px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+  :global(.mp-f-item:hover), :global(.mp-f-item.on) { background: var(--surface-2); }
+  :global(.mp-f-item .nm) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  :global(.mp-f-item .bar) { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; }
+  :global(.mp-f-item .bar i) { display: block; height: 100%; background: var(--seq-500); }
+  :global(.mp-f-item .v) { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 12px; }
+  :global(.mp-f-item .sub) { grid-column: 1 / -1; font-size: 11.5px; color: var(--text-muted); }
+  :global(.mp-f-big) { margin: 0; display: grid; gap: 2px; }
+  :global(.mp-f-big b) { font-size: 28px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  :global(.mp-f-big span) { font-size: 12.5px; color: var(--text-secondary); line-height: 1.45; }
+  :global(.mp-f-dist) { position: relative; height: 14px; border-radius: 4px; background: var(--surface-2); margin-top: 4px; }
+  :global(.mp-f-dist i) { position: absolute; top: 0; bottom: 0; background: color-mix(in oklab, var(--text-muted) 25%, var(--surface-2)); border-right: 1px solid var(--surface-1); }
+  :global(.mp-f-dist i.in) { background: var(--seq-500); }
+  :global(.mp-f-dist i.part) { background: var(--seq-300); }
+  :global(.mp-f-dist b) { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--text-primary); border-radius: 1px; }
+  :global(.mp-f-axis) { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  :global(.mp-f-tbl) { width: 100%; font-size: 13px; border-collapse: collapse; }
+  :global(.mp-f-tbl td) { padding: 3px 0; }
+  :global(.mp-f-tbl td.num) { text-align: right; font-variant-numeric: tabular-nums; }
+  :global(.mp-f-tbl tr.on td) { font-weight: 700; }
   :global(.mp-info-body) { display: grid; gap: 12px; }
   :global(.mp-info-body[hidden]) { display: none; }
   :global(.mp-hd) { display: flex; align-items: center; justify-content: space-between; gap: 8px; position: relative; }
@@ -429,6 +478,9 @@ const json = JSON.stringify(payload).replace(/</g, "\\u003c");
   const tip = document.getElementById("mp-tip")!;
   const flowEl = document.getElementById("mp-flow")!;
   const infoEl = document.getElementById("mp-info")!;
+  const findEl = document.getElementById("mp-find")!;
+  // 동네 찾기 설정은 그 묶음 바로 아래
+  groupsEl.querySelector('button[data-key="find"]')?.closest(".mp-group")?.after(findEl);
   // 좁은 화면에선 정보 카드를 지도 위에 띄우지 않고 사이드 설정 아래로
   const narrowMQ = matchMedia("(max-width: 760px)");
   const placeInfo = () => { if (narrowMQ.matches) flowEl.after(infoEl); else document.getElementById("mp-flowlegend")!.after(infoEl); };
@@ -469,6 +521,8 @@ const json = JSON.stringify(payload).replace(/</g, "\\u003c");
   };
 
   const renderDetail = (id: string | null) => {
+    findEl.hidden = !isFind();
+    if (isFind()) { detailEl.hidden = true; flowEl.hidden = true; renderFindList(); renderFindCard(id); return; }
     if (isLapse()) { detailEl.hidden = true; renderLapse(); return; }
     infoEl.hidden = true;
     if (isFlow()) { detailEl.hidden = true; renderFlow(id); return; }
@@ -536,6 +590,62 @@ const json = JSON.stringify(payload).replace(/</g, "\\u003c");
     <p class="small" style="margin:0 0 4px"><strong>${m.yearLabels?.[cy] ?? `${cy}년`} ${show(m, cv)}</strong>${others.length ? ` · 띠는 시나리오 범위` : ""}</p>`;
   };
 
+  // ---- 동네 찾기: 예산·면적·조건 → 시군구마다 '예산 안에 드는 거래 비율'
+  const FD = D.find;
+  const isFind = () => cur.key === "find";
+  const STEPS = [3000, 5000, 7000, 10000, 13000, 16000, 20000, 25000, 30000, 35000, 40000, 45000, 50000, 60000, 70000, 80000, 90000, 100000, 120000, 150000, 200000, 250000, 300000];
+  const BAND_L: Record<string, string> = { s: "소형", m: "중형", l: "대형" };
+  const bandTxt = (b: string) => `${BAND_L[b]} ${FD.bands[b][0]}~${FD.bands[b][1]}㎡`;
+  const POP_OPTS = [
+    { v: "any", label: "상관없음", ok: (_c: number) => true },
+    { v: "grow", label: "줄지 않는 곳", ok: (c: number) => c >= 0 },
+    { v: "m10", label: "10% 안쪽으로 줄어드는 곳", ok: (c: number) => c >= -0.1 },
+    { v: "m20", label: "20% 안쪽으로 줄어드는 곳", ok: (c: number) => c >= -0.2 },
+  ];
+  /** 만원 → '3.5억' / '7,000만' */
+  const ek = (v: number) => (v >= 10000 ? `${Math.round(v / 1000) / 10}억` : `${int(v)}만`);
+  const fs = { kind: "sale" as "sale" | "jeonse", budget: 50000, band: "m", pop: "any", young: false, sort: "idx" as "idx" | "share" };
+  {
+    const f = new URLSearchParams(location.search).get("f")?.split(".");
+    if (f?.length === 6) {
+      if (f[0] === "sale" || f[0] === "jeonse") fs.kind = f[0];
+      if (STEPS.includes(+f[1])) fs.budget = +f[1];
+      if (FD.bands[f[2]]) fs.band = f[2];
+      if (POP_OPTS.some((o) => o.v === f[3])) fs.pop = f[3];
+      fs.young = f[4] === "1";
+      if (f[5] === "share") fs.sort = "share";
+    }
+  }
+  const fKey = () => [fs.kind, fs.budget, fs.band, fs.pop, fs.young ? 1 : 0, fs.sort].join(".");
+  /** 분위수 [n, p5, p10, p20 … p90, p95] 로 예산 이하 거래 비율 (p5 아래 0, p95 위 1) */
+  const shareOf = (q: number[] | null | undefined, b: number): number | null => {
+    if (!q) return null;
+    const xs = q.slice(1), ps = FD.qs.map((p: number) => p / 100);
+    if (b < xs[0]) return 0;
+    if (b >= xs[xs.length - 1]) return 1;
+    for (let i = 0; i < xs.length - 1; i++) {
+      if (b < xs[i + 1]) return ps[i] + ((ps[i + 1] - ps[i]) * (b - xs[i])) / (xs[i + 1] - xs[i] || 1);
+    }
+    return 1;
+  };
+  const shareTxt = (v: number | null) => (v == null ? "거래 적음" : v <= 0 ? "5% 미만" : v >= 1 ? "95% 이상" : `${Math.round(v * 100)}%`);
+  const passes = (id: string) => {
+    const p = FD.pop[id];
+    const po = POP_OPTS.find((o) => o.v === fs.pop)!;
+    if (fs.pop !== "any" && (p?.[0] == null || !po.ok(p[0]))) return false;
+    if (fs.young && !(p?.[1] > 0)) return false;
+    return true;
+  };
+  const findVals = () => {
+    const k = `find:${fKey()}`;
+    let v = vcache.get(k);
+    if (!v) {
+      v = Object.fromEntries(Object.keys(D.regions).map((id) => [id, passes(id) ? shareOf(FD[fs.kind][id]?.[fs.band], fs.budget) : null]));
+      vcache.set(k, v);
+    }
+    return v;
+  };
+
   // ---- 지도
   const loadCss = (href: string) => new Promise<void>((ok) => {
     const l = document.createElement("link");
@@ -570,6 +680,7 @@ const json = JSON.stringify(payload).replace(/</g, "\\u003c");
   };
   const vcache = new Map<string, Record<string, number | null>>();
   const vals = (m: any): Record<string, number | null> => {
+    if (m.key === "find") return findVals();
     if (FLOW_G[m.key] && F && (F as any).net) {
       const k = `${m.key}:flow:${fWin}`; // 슬라이더 위치가 아니라 F에 실제로 든 기간
       let v = vcache.get(k);
@@ -730,6 +841,134 @@ const json = JSON.stringify(payload).replace(/</g, "\\u003c");
     const inside = b[0][0] >= v.getWest() && b[1][0] <= v.getEast() && b[0][1] >= v.getSouth() && b[1][1] <= v.getNorth();
     const small = (b[1][0] - b[0][0]) < (v.getEast() - v.getWest()) * 0.25 && (b[1][1] - b[0][1]) < (v.getNorth() - v.getSouth()) * 0.25;
     if (!inside || small) map.fitBounds(b, { padding: 70, maxZoom: 10.5, duration: 900 });
+  }
+
+  // ---- 동네 찾기: 설정 패널 · 결과 목록 · 고른 동네 카드
+  findEl.innerHTML = `
+    <div class="mp-chips" role="group" aria-label="거래 종류" data-f="kind">
+      <button type="button" data-v="sale">매매</button><button type="button" data-v="jeonse">전세</button>
+    </div>
+    <label class="mp-f-row"><span>예산</span><b id="mpf-b"></b></label>
+    <input type="range" id="mpf-r" min="0" max="${STEPS.length - 1}" step="1" aria-label="예산" />
+    <div class="mp-chips" role="group" aria-label="면적" data-f="band">
+      ${Object.keys(FD.bands).map((b) => `<button type="button" data-v="${b}" title="전용 ${FD.bands[b][0]}~${FD.bands[b][1]}㎡">${BAND_L[b]} <span class="small">${FD.bands[b][0]}~${FD.bands[b][1]}㎡</span></button>`).join("")}
+    </div>
+    <label class="mp-f-row"><span>${FD.end}년 인구</span>
+      <select id="mpf-pop">${POP_OPTS.map((o) => `<option value="${o.v}">${o.label}</option>`).join("")}</select></label>
+    <label class="mp-f-check"><input type="checkbox" id="mpf-young" /> 청년(20~39세)이 들어오는 곳만</label>
+    <div class="mp-f-res" id="mpf-res" aria-live="polite"></div>`;
+  const fbEl = document.getElementById("mpf-b")!, frEl = document.getElementById("mpf-r") as HTMLInputElement;
+  const fpopEl = document.getElementById("mpf-pop") as HTMLSelectElement, fyEl = document.getElementById("mpf-young") as HTMLInputElement;
+  const fresEl = document.getElementById("mpf-res")!;
+  const syncFind = () => {
+    for (const g of findEl.querySelectorAll<HTMLElement>("[data-f]"))
+      for (const b of g.querySelectorAll<HTMLElement>("button")) b.setAttribute("aria-pressed", String((fs as any)[g.dataset.f!] === b.dataset.v));
+    frEl.value = String(STEPS.indexOf(fs.budget));
+    fbEl.textContent = ek(fs.budget);
+    fpopEl.value = fs.pop;
+    fyEl.checked = fs.young;
+  };
+  const applyFind = () => {
+    syncFind();
+    const u = new URL(location.href);
+    u.searchParams.set("f", fKey());
+    history.replaceState(null, "", u);
+    if (!isFind()) return;
+    paint();
+    renderDetail(selected);
+  };
+  for (const g of findEl.querySelectorAll<HTMLElement>("[data-f]"))
+    for (const b of g.querySelectorAll<HTMLElement>("button")) b.addEventListener("click", () => {
+      const k = g.dataset.f as "kind" | "band";
+      if (k === "kind" && fs.kind !== b.dataset.v) fs.budget = b.dataset.v === "jeonse" ? Math.min(fs.budget, 30000) : Math.max(fs.budget, 30000); // 전세는 예산이 보통 더 작다
+      (fs as any)[k] = b.dataset.v;
+      applyFind();
+    });
+  frEl.addEventListener("input", () => { fs.budget = STEPS[+frEl.value]; applyFind(); });
+  fpopEl.addEventListener("change", () => { fs.pop = fpopEl.value; applyFind(); });
+  fyEl.addEventListener("change", () => { fs.young = fyEl.checked; applyFind(); });
+  fresEl.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    const s = t.closest<HTMLElement>("[data-sort]");
+    if (s) { fs.sort = s.dataset.sort as any; applyFind(); return; }
+    const row = t.closest<HTMLElement>("[data-id]");
+    if (row) pickFind(row.dataset.id!);
+  });
+  // 목록에서 고르면 그 동네로 지도를 옮긴다
+  const pickFind = (id: string) => {
+    select(id);
+    const f = geo.features.find((x: any) => x.properties.id === id);
+    if (!f) return;
+    const b = [180, 90, -180, -90];
+    const walk = (c: any) => (typeof c[0] === "number" ? (b[0] = Math.min(b[0], c[0]), b[1] = Math.min(b[1], c[1]), b[2] = Math.max(b[2], c[0]), b[3] = Math.max(b[3], c[1])) : c.forEach(walk));
+    walk(f.geometry.coordinates);
+    map.fitBounds([[b[0], b[1]], [b[2], b[3]]], { padding: { top: 60, bottom: 60, left: 60, right: narrowMQ.matches ? 60 : 340 }, maxZoom: 10.5, duration: 900 });
+  };
+  fresEl.addEventListener("keydown", (e) => {
+    const row = (e.target as HTMLElement).closest<HTMLElement>(".mp-f-item[data-id]");
+    if (row && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); pickFind(row.dataset.id!); }
+  });
+  syncFind();
+  findEl.hidden = !isFind();
+  if (isFind()) renderFindList();
+
+  function renderFindList() {
+    const v = findVals();
+    const ok = Object.entries(v).filter(([, x]) => x != null && x >= 0.5) as [string, number][];
+    const P = (id: string) => FD.pop[id] ?? [];
+    ok.sort((a, b) => (fs.sort === "share" ? b[1] - a[1] || (P(b[0])[2] ?? 0) - (P(a[0])[2] ?? 0) : (P(b[0])[2] ?? 0) - (P(a[0])[2] ?? 0) || b[1] - a[1]));
+    const what = `${BAND_L[fs.band]} 아파트 ${fs.kind === "sale" ? "매매" : "전세"}`;
+    const head = `<p class="mp-f-sum"><b>${ok.length}곳</b>에서 ${ek(fs.budget)}으로 ${what} 거래의 절반 이상이 예산 안에 듭니다.</p>`;
+    if (!ok.length) { fresEl.innerHTML = head + `<p class="small muted" style="margin:0">예산을 올리거나 면적·조건을 바꿔 보세요.</p>`; return; }
+    const sortBtns = `<div class="mp-chips mp-f-sort" role="group" aria-label="정렬"><button type="button" data-sort="idx" aria-pressed="${fs.sort === "idx"}">전망 좋은 순</button><button type="button" data-sort="share" aria-pressed="${fs.sort === "share"}">예산 여유 순</button></div>`;
+    const rows = ok.slice(0, 40).map(([id, x]) => {
+      const p = P(id);
+      return `<div class="mp-f-item${id === selected ? " on" : ""}" data-id="${id}" role="button" tabindex="0">
+        <span class="nm">${D.regions[id].n}</span>
+        <span class="bar"><i style="width:${Math.round(x * 100)}%"></i></span>
+        <span class="v">${shareTxt(x)}</span>
+        <span class="sub">${p[0] == null ? "" : `${FD.end}년 인구 ${fmt(p[0], "pctS")}`}${p[2] == null ? "" : ` · 지수 ${p[2]}`}</span></div>`;
+    }).join("");
+    fresEl.innerHTML = head + sortBtns + `<div class="mp-f-list">${rows}</div>` + (ok.length > 40 ? `<p class="small muted" style="margin:6px 0 0">위 40곳만 보여 줍니다. 지도에서 나머지를 보세요.</p>` : "");
+  }
+
+  function renderFindCard(id: string | null) {
+    if (!id) { infoEl.hidden = true; return; }
+    const r = D.regions[id], p = FD.pop[id] ?? [];
+    const kindTxt = fs.kind === "sale" ? "매매" : "전세";
+    const q = FD[fs.kind][id]?.[fs.band];
+    let main = "";
+    if (!q) main = `<p class="small muted" style="margin:0">최근 12개월 ${BAND_L[fs.band]} 아파트 ${kindTxt} 거래가 적어 분포를 내지 않았습니다.</p>`;
+    else {
+      const sh = shareOf(q, fs.budget)!;
+      const xs = q.slice(1), lo = xs[0], hi = xs[xs.length - 1];
+      const X = (x: number) => Math.max(0, Math.min(100, ((x - lo) / (hi - lo || 1)) * 100));
+      const segs = xs.slice(0, -1).map((x0: number, i: number) => {
+        const x1 = xs[i + 1];
+        return `<i style="left:${X(x0)}%;width:${X(x1) - X(x0)}%" class="${x1 <= fs.budget ? "in" : x0 < fs.budget ? "part" : ""}"></i>`;
+      }).join("");
+      main = `<p class="mp-f-big"><b>${shareTxt(sh)}</b> <span>${ek(fs.budget)}이면 이 동네 ${bandTxt(fs.band)} ${kindTxt} 거래 중 예산 안에 드는 비율</span></p>
+        <div class="mp-f-dist" role="img" aria-label="${kindTxt} 가격 분포: 하위 5% ${ek(lo)}, 중간 ${ek(xs[5])}, 상위 5% ${ek(hi)}">
+          ${segs}${fs.budget > lo && fs.budget < hi ? `<b style="left:${X(fs.budget)}%"></b>` : ""}
+        </div>
+        <div class="mp-f-axis"><span>${ek(lo)}</span><span>중간 ${ek(xs[5])}</span><span>${ek(hi)}</span></div>
+        <p class="small muted" style="margin:2px 0 0">최근 12개월 ${int(q[0])}건 · 막대는 거래 가격 하위 5%~상위 5%</p>`;
+    }
+    const bandRows = Object.keys(FD.bands).map((b) => {
+      const a = FD.sale[id]?.[b], j = FD.jeonse[id]?.[b];
+      return `<tr class="${b === fs.band ? "on" : ""}"><td>${BAND_L[b]} <span class="small muted">${FD.bands[b][0]}~${FD.bands[b][1]}㎡</span></td><td class="num">${a ? ek(a[6]) : "–"}</td><td class="num">${j ? ek(j[6]) : "–"}</td></tr>`;
+    }).join("");
+    infoEl.innerHTML = `<div class="mp-hd"><h3 style="margin:0;font-size:16px">${r.n}</h3><button type="button" class="mp-fold" data-close aria-label="닫기">×</button></div>
+      ${main}
+      <table class="mp-f-tbl"><thead><tr><td class="small muted">중간 가격</td><td class="num small muted">매매</td><td class="num small muted">전세</td></tr></thead><tbody>${bandRows}</tbody></table>
+      <table class="mp-f-tbl"><tbody>
+        <tr><td>${FD.end}년 인구 (지금 대비)</td><td class="num">${p[0] == null ? "–" : fmt(p[0], "pctS")}${p[4] ? ` <span class="small muted">${p[4]}</span>` : ""}</td></tr>
+        <tr><td>청년 순이동 <span class="small muted">1천 명당·연</span></td><td class="num">${p[1] == null ? "–" : `${p[1] > 0 ? "+" : ""}${p[1].toFixed(1)}`}</td></tr>
+        <tr><td>지속가능성 지수</td><td class="num">${p[2] ?? "–"}${p[3] ? ` <span class="small muted">${p[3]}/${FD.nRank}위</span>` : ""}</td></tr>
+      </tbody></table>
+      <div class="links" style="display:flex;flex-wrap:wrap;gap:6px 12px;font-size:13px"><a href="${D.base}dongne/${id}/">동네 전망 →</a><a href="${D.base}housing/#sgg">집값 부담 →</a><a href="${D.base}map/?m=youthRate&r=${id}">이사 흐름 →</a></div>`;
+    infoEl.querySelector("[data-close]")?.addEventListener("click", () => select(null));
+    infoEl.hidden = false;
   }
 
   let hover: string | null = null;
@@ -935,6 +1174,12 @@ const json = JSON.stringify(payload).replace(/</g, "\\u003c");
     if (isFlow()) {
       const g = FLOW_G[cur.key], net = flowNet(id), v = valOf(cur, id);
       return `${head}${G_LABEL[g]} 순이동 ${net > 0 ? "+" : ""}${fmtN(net)}명${v != null ? ` <span style="opacity:.7">(1천 명당 ${v > 0 ? "+" : ""}${v.toFixed(1)})</span>` : ""}`;
+    }
+    if (isFind()) {
+      const q = FD[fs.kind][id]?.[fs.band];
+      if (!passes(id)) return `${head}<span style="opacity:.7">고른 인구 조건에 안 맞음</span>`;
+      if (!q) return `${head}<span style="opacity:.7">${BAND_L[fs.band]} ${fs.kind === "sale" ? "매매" : "전세"} 거래가 적어 계산 안 함</span>`;
+      return `${head}예산 안 거래 ${shareTxt(valOf(cur, id))} <span style="opacity:.7">· 중간 ${ek(q[6])}</span>`;
     }
     if (cur.level === "sido") return `<b>${D.sidoNames[id.slice(0, 2)]}</b>${cur.label} ${show(cur, valOf(cur, id))}${cur.time ? ` <span style="opacity:.7">${cur.yearLabels?.[yearOf(cur)] ?? yearOf(cur)}</span>` : ""}`;
     return `${head}${cur.label} ${show(cur, valOf(cur, id))}${cur.time ? ` <span style="opacity:.7">${cur.yearLabels?.[yearOf(cur)] ?? yearOf(cur)}</span>` : ""}`;

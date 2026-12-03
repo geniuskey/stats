@@ -36,6 +36,10 @@ AREA_MIN, AREA_MAX = 40.0, 135.0
 MIN_N = 20            # 지역 지표를 내기 위한 최소 표본
 MIN_COMPLEX = 10      # 전세가율을 내기 위한 최소 단지 수
 REPORT_DAYS = 30      # 계약 후 신고 기한
+# 동네 찾기: 면적대별 총액 분포(최근 12개월). 분위수로 '예산 안에 드는 거래 비율'을 구한다
+BANDS = {"s": (30.0, 60.0), "m": (60.0, 85.0), "l": (85.0, 135.0)}
+QS = [5, 10, 20, 30, 40, 50, 60, 70, 80, 90, 95]
+MIN_BAND = 15         # 면적대 분포를 내기 위한 최소 거래 수
 INCHEON_DONGGU = {"만석동", "화수동", "송현동", "송림동", "금곡동", "창영동"}  # 옛 동구 → 2026 제물포구
 
 
@@ -55,6 +59,29 @@ def ym_add(ym: str, k: int) -> str:
 def month_end(ym: str) -> date:
     y, m = int(ym[:4]), int(ym[4:])
     return date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)
+
+
+def band_of(a: float | None) -> str | None:
+    if not a:
+        return None
+    for k, (lo, hi) in BANDS.items():
+        if lo <= a < hi or (k == "l" and a == hi):
+            return k
+    return None
+
+
+def quantiles(xs: list[float]) -> list[int] | None:
+    """[거래 수, 5·10·20·…·90·95 분위수(만원)] — 표본이 적으면 None"""
+    if len(xs) < MIN_BAND:
+        return None
+    xs = sorted(xs)
+    n = len(xs)
+
+    def q(p: float) -> float:  # 선형 보간
+        k = (n - 1) * p / 100
+        i = int(k)
+        return xs[i] + (xs[min(i + 1, n - 1)] - xs[i]) * (k - i)
+    return [n] + [round(q(p)) for p in QS]
 
 
 def payment(principal: float, annual_rate_pct: float, years: int) -> float:
@@ -129,6 +156,8 @@ def build():
     vol = defaultdict(lambda: [0, 0])  # [최근, 직전] 거래 건수(해제 제외, 직거래 포함)
     sale_c = defaultdict(lambda: defaultdict(list))    # 지역 → 단지 → 매매 ㎡당
     jeonse_c = defaultdict(lambda: defaultdict(list))  # 지역 → 단지 → 전세 ㎡당 보증금
+    band_sale = defaultdict(lambda: defaultdict(list))    # 지역 → 면적대 → 매매 총액 (만원)
+    band_jeonse = defaultdict(lambda: defaultdict(list))  # 지역 → 면적대 → 전세 보증금 (만원)
     renew = defaultdict(list)      # 재계약 전세 보증금 비율
     rr = defaultdict(lambda: [0, 0])     # [갱신요구권 사용, 갱신 계약]
     wolse = defaultdict(lambda: [0, 0])  # [월세, 전체 전월세]
@@ -170,6 +199,9 @@ def build():
             vol[rid][0 if in_win else 1] += 1
             if in_win and t.get("dealingGbn") != "직거래":
                 a, p = num(t.get("excluUseAr")), num(t.get("dealAmount"))
+                b = band_of(a)
+                if b and p:
+                    band_sale[rid][b].append(p)
                 if a and p and AREA_MIN <= a <= AREA_MAX:
                     price[rid].append(p / a)
                     if t.get("aptSeq"):
@@ -211,6 +243,9 @@ def build():
             if ratio is not None:
                 renew[rid].append(ratio - 1)
             a = num(r.get("excluUseAr"))
+            b = band_of(a)
+            if is_jeonse and b and dep > 0:
+                band_jeonse[rid][b].append(dep)
             if is_jeonse and a and AREA_MIN <= a <= AREA_MAX and dep > 0 and r.get("aptSeq"):
                 jeonse_c[rid][r["aptSeq"]].append(dep / a)
         nat_month[ym] = {
@@ -289,6 +324,15 @@ def build():
         for k, v in cols.items():
             yearly[k][rid] = v
 
+    dist = {"bands": {k: list(v) for k, v in BANDS.items()}, "qs": QS, "sale": {}, "jeonse": {}}
+    for reg in regions:
+        rid = reg["id"]
+        for kind, src in (("sale", band_sale), ("jeonse", band_jeonse)):
+            row = {b: quantiles(src[rid][b]) for b in BANDS}
+            if any(row.values()):
+                dist[kind][rid] = row
+    print(f"  면적대 분포: 매매 {len(dist['sale'])}곳 · 전세 {len(dist['jeonse'])}곳")
+
     have = [k for k, v in out_regions.items() if "burden" in v]
     print(f"  기간 {win[0]}~{win[-1]} · 부담률 있는 시군구 {len(have)}/{len(regions)} · 전국 84㎡ {nat.get('price84')}만원")
 
@@ -309,6 +353,7 @@ def build():
         "national": nat,
         "regions": out_regions,
         "yearly": yearly,
+        "dist": dist,
         "monthly": {"months": months_all, **{k: [nat_month[ym][k] for ym in months_all] for k in ("trades", "renewUp", "renewDown", "rrShare", "wolseShare")}},
     }
 
