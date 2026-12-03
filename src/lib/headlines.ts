@@ -13,6 +13,7 @@ import univ from "../data/univ.json";
 import care from "../data/care.json";
 import track from "../data/track.json";
 import move from "../data/move.json";
+import world from "../data/world.json";
 import { compact, int, pct, won } from "./format";
 import { quantile } from "./me";
 
@@ -32,6 +33,7 @@ const uh = (univ as any).headline;
 const ch = (care as any).headline;
 const ts = (track as any).summary;
 const mv = (move as any).national;
+const wh = (world as any).headline;
 
 export const HEADLINES: Record<string, { num: string; label: string }> = {
   me: { num: `${int(quantile(sal, 0.5))}만원`, label: `근로소득자 ${compact(sal.n)}명 연봉의 한가운데 (${sal.year}년)` },
@@ -42,6 +44,7 @@ export const HEADLINES: Record<string, { num: string; label: string }> = {
   housing: { num: `${seoul.current.burden}%`, label: "서울 84㎡ 구입 시 월소득 대비 상환액" },
   industry: { num: `${compact(ind.retire10y * 1000)}명`, label: `10년 안에 65세가 되는 취업자 (${pct(ind.retire10yShare)})` },
   commerce: { num: `${cm.oversupply}곳`, label: "점포는 늘고 소비인구는 20%+ 줄어드는 시군구" },
+  world: { num: `${Math.round(wh.lagJPN2025)}년 → ${wh.overtakeJPN}`, label: `일본과의 고령화 시차, 그리고 한국이 앞지르는 해 (65세 이상 비율)` },
   births: { num: `${(bh.births / 1e4).toFixed(1)}만명`, label: `${(births as any).meta.year}년 출생아 추정 (${pct(bh.change, 1, true)}, 합계출산율 ${bh.tfr})` },
   univ: { num: `${Math.round((1 - uh.fill2040) * 10)}/10`, label: `2040년 비는 대학 입학 자리 (지금 ${compact(uh.cap)}개 기준)` },
   care: { num: `+${compact(ch.bedsGap2045)}명`, label: "2045년까지 더 필요한 요양 정원 (75세 100명당 지금 수준 유지)" },

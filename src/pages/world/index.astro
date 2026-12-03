@@ -1,0 +1,348 @@
+---
+import { pageTitle, svcName } from "../../lib/nav";
+import Base from "../../layouts/Base.astro";
+import Chart from "../../components/Chart.astro";
+import ChartSwitch from "../../components/ChartSwitch.astro";
+import Stat from "../../components/Stat.astro";
+import BarList from "../../components/BarList.astro";
+import PageMeta from "../../components/PageMeta.astro";
+import data from "../../data/world.json";
+import births from "../../data/births.json";
+import { pts } from "../../lib/series";
+import { compact, pct } from "../../lib/format";
+
+const d = data as any;
+const b = births as any;
+const base = import.meta.env.BASE_URL;
+const h = d.headline;
+const EST_END = 2023; // UN 2024판: 2023년까지 추정, 2024년부터 중위 전망
+const C = Object.fromEntries((d.countries as any[]).map((c) => [c.iso, c]));
+const name = (iso: string) => C[iso]?.name ?? iso;
+const SRC = {
+  un: "UN 인구국 세계인구전망 2024(World Population Prospects 2024)",
+  unOld: "UN 세계인구전망 1998~2022년 판",
+  kosis: "통계청 인구동향조사 출생·합계출산율(KOSIS DT_1B8000G)",
+  engine: "숫자 너머 인구 추계(주민등록 내국인)",
+};
+const projNote = `${EST_END}년까지는 UN 추정, ${EST_END + 1}년부터는 UN 중위 전망.`;
+
+// 비교 나라 색: 한국은 늘 같은 색, 굵게
+const COLOR: Record<string, string> = {
+  KOR: "var(--series-1)", JPN: "var(--series-2)", ITA: "var(--series-3)", TWN: "var(--series-4)", DEU: "var(--series-5)",
+  CHN: "var(--series-6)", USA: "var(--series-7)", ESP: "var(--series-8)", WLD: "var(--neutral-series)",
+};
+const MAIN = ["KOR", "JPN", "TWN", "ITA", "DEU", "CHN", "USA", "WLD"];
+const lineOf = (iso: string, key: string, from = 1960, to = 2100, opts: any = {}) => ({
+  name: name(iso), color: COLOR[iso] ?? "var(--neutral-series)", data: pts(C[iso].series[key], from, to),
+  width: iso === "KOR" ? 3.5 : 1.75, label: true, dash: iso === "WLD", muted: iso === "WLD", ...opts,
+});
+
+// 1) 65세 이상 비율, 나라별
+const oldSpec = { type: "line" as const, yFormat: "pct" as const, height: 360, projStart: EST_END, zeroBased: true, series: MAIN.map((i) => lineOf(i, "oldShare")) };
+const decades = [1970, 1990, 2010, 2025, 2040, 2050, 2070, 2100];
+const oldTable = {
+  headers: ["연도", ...MAIN.map(name)],
+  rows: decades.map((y) => [String(y), ...MAIN.map((i) => pct(C[i].series.oldShare[String(y)], 1))]),
+};
+const medSpec = { type: "line" as const, yFormat: "age" as const, height: 360, projStart: EST_END, zeroBased: false, series: MAIN.map((i) => lineOf(i, "medianAge")) };
+const depSpec = { type: "line" as const, yFormat: "int" as const, height: 360, projStart: EST_END, zeroBased: true, series: MAIN.map((i) => lineOf(i, "oldDep")) };
+
+// 2) 시차
+const LAG_PEERS = ["JPN", "ITA", "DEU", "ESP", "TWN", "CHN", "USA"];
+const lagSpec = (key: string) => ({
+  type: "line" as const, yFormat: "year" as const, height: 340, xUnit: "년 한국", projStart: EST_END, zeroBased: false,
+  hLines: [{ y: 0, label: "같은 때" }],
+  series: LAG_PEERS.filter((i) => Object.keys(d.lags[key][i] ?? {}).length > 1).map((i) => ({
+    name: name(i), color: COLOR[i], data: pts(d.lags[key][i], 1990, 2060).map(([x, y]) => [x, y != null && y < -30 ? null : y] as [number, number | null]), width: i === "JPN" ? 3 : 1.75, label: true,
+  })),
+});
+const lagJ = d.lags.oldShare.JPN;
+const lagTable = {
+  headers: ["한국 연도", "한국 65세 이상", ...LAG_PEERS.map((i) => `${name(i)}은 몇 년 전에`)],
+  rows: [2000, 2010, 2020, 2025, 2030, 2035, 2040, 2045].map((y) => [
+    String(y), pct(C.KOR.series.oldShare[String(y)], 1),
+    ...LAG_PEERS.map((i) => { const v = d.lags.oldShare[i]?.[String(y)]; return v == null ? "–" : v >= 0 ? `${Math.round(v)}년 전` : `${Math.round(-v)}년 뒤`; }),
+  ]),
+};
+const TH_LABEL: Record<string, string> = { "0.07": "고령화사회 7%", "0.14": "고령사회 14%", "0.2": "초고령사회 20%", "0.3": "30%", "0.4": "40%" };
+const TH_PEERS = ["KOR", "JPN", "TWN", "HKG", "SGP", "CHN", "ITA", "ESP", "DEU", "FRA", "SWE", "GBR", "USA", "WLD"];
+const th = d.thresholds.oldShare as any[];
+const yr = (v: number | null) => (v == null ? "–" : String(v));
+const jpYear = (v: number) => th.find((t) => t.v === v)?.years.JPN;
+const krYear = (v: number) => th.find((t) => t.v === v)?.years.KOR;
+
+// 3) 이 사이트 추계와 비교
+const eng = d.engine;
+const engSeries = (s: string) => Object.fromEntries(Object.entries(eng.series[s]).map(([y, v]: any) => [y, v.oldShare]));
+const engSpec = {
+  type: "line" as const, yFormat: "pct" as const, height: 320, projStart: eng.baseYear, zeroBased: false,
+  series: [
+    { name: "한국 (UN, 상주인구)", color: "var(--series-1)", data: pts(C.KOR.series.oldShare, 2010, 2050), width: 2.5, label: true },
+    { name: "한국 (이 사이트, 내국인 중위)", color: "var(--series-1)", data: pts(engSeries("mid")), dash: true, width: 2.5, label: true },
+    { name: "일본 (UN)", color: "var(--series-2)", data: pts(C.JPN.series.oldShare, 2010, 2050), width: 2, label: true },
+  ],
+  bands: [{ name: "이 사이트 저위~고위", color: "var(--series-1)", lower: pts(engSeries("high")), upper: pts(engSeries("low")) }],
+};
+const engLagSpec = {
+  type: "line" as const, yFormat: "year" as const, height: 320, xUnit: "년 한국", zeroBased: false, hLines: [{ y: 0, label: "같은 때" }],
+  series: [
+    { name: "UN 전망으로", color: "var(--series-2)", data: pts(lagJ, 2015, 2050), width: 2.5, label: true },
+    { name: "이 사이트 추계로", color: "var(--series-2)", data: pts(eng.lagJPN), dash: true, width: 2.5, label: true },
+  ],
+};
+
+// 4) 세계 순위
+const rk = d.ranks;
+const raceSpec = { type: "race" as const, names: d.race.names, colors: (d.race.iso as string[]).map((i) => (i === "KOR" ? "var(--series-1)" : "var(--neutral-series)")), frames: d.race.frames, format: "pct1" as const, top: 14, start: d.race.frames.findIndex((f: any) => f.label === 2025), projFrom: 2025, speed: 900 };
+const tops = d.tops;
+const TOP_YEARS = ["2025", "2050", "2100"];
+const nRank = rk.oldShare.n;
+const leader2050 = rk.oldShare.leader["2050"];
+const tfrRank = rk.tfr.rank;
+const tfrLeader2025 = rk.tfr.leader["2025"];
+
+// 5) 출산율
+const TFR_PEERS = ["KOR", "JPN", "TWN", "CHN", "ITA", "USA", "WLD"];
+const actTfr = b.annual.tfr;
+const tfrSpec = {
+  type: "line" as const, yFormat: "dec2" as const, height: 360, projStart: EST_END, zeroBased: true,
+  hLines: [{ y: 2.1, label: "인구 유지 수준 2.1" }, { y: 1, label: "1.0" }],
+  series: [
+    ...TFR_PEERS.map((i) => lineOf(i, "tfr", 1970, 2100)),
+    { name: "한국 실제 (통계청)", color: "var(--text)", data: pts(actTfr, 1993), width: 1.5, label: false },
+  ],
+};
+const thT = d.thresholds.tfr as any[];
+const below1 = thT.find((t) => t.v === 1.0);
+const below1List = Object.entries(below1.years).filter(([, y]) => y != null).sort((a: any, b: any) => a[1] - b[1]) as [string, number][];
+
+// 6) UN 전망 채점
+const un = d.un;
+const revs = (un.revs as number[]).map(String);
+const SHADE: Record<string, string> = { "1998": "--seq-200", "2000": "--seq-200", "2002": "--seq-200", "2004": "--seq-300", "2006": "--seq-300", "2008": "--seq-400", "2010": "--seq-400", "2012": "--seq-500", "2015": "--seq-500", "2017": "--seq-600", "2019": "--seq-600", "2022": "--seq-700", "2024": "--seq-700" };
+const hedge = (key: "hedgeTfr" | "hedgeBirths") => revs.map((r) => ({ name: `${r}년판`, color: `var(${SHADE[r]})`, data: pts(un[key][r], 1993, 2050), width: r === "2024" ? 2.5 : 1.5, label: r === "2024" || r === "1998" }));
+const nc = un.nowcast;
+const hedgeTfrSpec = {
+  type: "line" as const, yFormat: "dec2" as const, height: 380, zeroBased: true, hLines: [{ y: 2.1, label: "2.1" }],
+  series: [
+    ...hedge("hedgeTfr"),
+    { name: "실제 (통계청)", color: "var(--series-2)", data: pts(actTfr, 1993), width: 3.5, label: true },
+    ...(nc ? [{ name: `${nc.year}년 나우캐스트`, color: "var(--series-2)", data: [[b.meta.lastAnnual, actTfr[String(b.meta.lastAnnual)]], [nc.year, nc.tfr]] as [number, number][], dash: true, width: 3, label: false }] : []),
+  ],
+};
+const actB = b.annual.births;
+const hedgeBirthsSpec = {
+  type: "line" as const, yFormat: "man" as const, height: 380, zeroBased: true,
+  series: [
+    ...hedge("hedgeBirths"),
+    { name: "실제 (통계청)", color: "var(--series-2)", data: pts(actB, 1993), width: 3.5, label: true },
+    ...(nc ? [{ name: `${nc.year}년 나우캐스트`, color: "var(--series-2)", data: [[b.meta.lastAnnual, actB[String(b.meta.lastAnnual)]], [nc.year, nc.births]] as [number, number][], dash: true, width: 3, label: false }] : []),
+  ],
+};
+const graded = (un.graded as any[]).filter((g) => !g.nowcast);
+const per = (g: any) => (g.kind === "annual" ? `${g.from}년` : `${g.from}~${g.to}년`);
+const byRev = un.byRev as any[];
+const perShort = (g: any) => (g.kind === "annual" ? `${g.from}` : `${g.from}~${String(g.to).slice(2)}`);
+const errBars = byRev.map((g) => ({ name: `${g.rev}판 → ${perShort(g)}`, value: g.tfrErr }));
+const errOver = byRev.filter((g) => g.tfrErr > 0).length;
+// 같은 구간을 판마다 어떻게 봤나: 2020~2025년 (5년 구간 판) · 2025년 (해마다 판)
+const p2020 = graded.filter((g) => g.kind === "period" && g.from === 2020);
+const tfr2020Actual = p2020[0]?.tfrActual;
+const worst = [...graded].sort((a, b) => b.tfrErr - a.tfrErr)[0];
+const r24 = (un.graded as any[]).filter((g) => g.rev === 2024);
+const r24last = r24.filter((g) => !g.nowcast).at(-1);
+const r24now = r24.find((g) => g.nowcast);
+const gradeTable = {
+  headers: ["UN 판", "대상 기간", "몇 년 앞", "UN 합계출산율", "실제", "오차", "UN 출생아(연평균)", "실제", "오차"],
+  rows: (un.graded as any[]).map((g) => {
+    const n = g.to - g.from;
+    return [`${g.rev}년판`, per(g) + (g.nowcast ? " (나우캐스트)" : ""), `${g.ahead}년`, g.tfr.toFixed(2), g.tfrActual.toFixed(2), pct(g.tfrErr, 0, true),
+      compact(g.births / n), compact(g.birthsActual / n), g.birthsErr != null ? pct(g.birthsErr, 0, true) : "–"];
+  }),
+};
+const popSpec = {
+  type: "line" as const, yFormat: "man" as const, height: 340, zeroBased: false,
+  series: revs.map((r) => ({ name: `${r}년판`, color: `var(${SHADE[r]})`, data: pts(un.popLines[r], 1995, 2060), width: r === "2024" ? 3 : 1.5, label: r === "2024" || r === "2012" || r === "2006" })),
+};
+const popRows = un.pop as any[];
+const pop45 = popRows.map((p) => p.pop2045);
+const pMax = popRows[pop45.indexOf(Math.max(...pop45))];
+const pMin = popRows[pop45.indexOf(Math.min(...pop45))];
+const popTable = {
+  headers: ["UN 판", "2045년 한국 인구", "2050년", "인구 정점(해)", "2020년 전망 오차"],
+  rows: popRows.map((p) => [`${p.rev}년판`, compact(p.pop2045), p.pop2050 ? compact(p.pop2050) : "–", `${compact(p.peak)} (${p.peakYear})`, p.rev < 2020 ? pct(p.err2020, 1, true) : "–"]),
+};
+const lagNow = Math.round(h.lagJPN2025);
+// 한국이 따라잡는 해: 시차가 처음 음수가 되는 한국 연도 (먼저 늙은 나라들만)
+const CATCH = ["USA", "GBR", "SWE", "FRA", "ESP", "DEU", "ITA", "JPN"];
+const catchYear = (key: string, iso: string) => {
+  const e = Object.entries(d.lags[key][iso] ?? {}).map(([y, v]) => [+y, v as number]).filter(([y]) => y >= 2000).sort((a, b) => a[0] - b[0]);
+  return e.find(([, v]) => v < 0)?.[0] ?? null;
+};
+const caught = CATCH.map((i) => [i, catchYear("oldShare", i)] as [string, number | null]).filter(([, y]) => y != null).sort((a, b) => a[1]! - b[1]!);
+const caughtPast = caught.filter(([, y]) => y! <= 2025);
+const caughtNext = caught.filter(([, y]) => y! > 2025);
+const before1950 = TH_PEERS.filter((i) => C[i].series.oldShare["1950"] >= 0.07).map(name);
+---
+<Base title={pageTitle("world")} active="world" description={`UN 세계인구전망으로 본 한국의 고령화 시계. 한국의 65세 이상 비율(2025년 ${pct(h.oldShare2025, 1)})은 일본보다 약 ${lagNow}년 늦지만 ${h.overtakeJPN}년에 일본을 앞지릅니다. 1998년 이후 UN 전망은 한국 출산율을 ${h.unGraded}번 중 ${h.unOverCount}번 높게 봤습니다.`}>
+  <div class="wrap">
+    <section class="hero hero-split">
+      <div>
+        <div class="eyebrow">{svcName("world")} · UN 세계인구전망 × 이 사이트 추계 × 과거 UN 전망 채점</div>
+        <h1>한국의 고령화는 일본보다 {lagNow}년 늦게 왔지만, {h.overtakeJPN}년에 앞지릅니다</h1>
+        <p class="lede">
+          2025년 한국의 65세 이상 비율은 {pct(h.oldShare2025, 1)}입니다. 일본이 이 수준이었던 때는 약 {lagNow}년 전입니다.
+          하지만 한국은 더 빨리 늙어서 이 시차가 해마다 줄어듭니다. UN 전망대로라면 <strong>{h.overtakeJPN}년</strong>에는 같은 해 비교로 일본보다 고령 인구 비율이 높아지고, 2050년에는 인구 100만 명 이상 {nRank}개 나라 가운데 <strong>{h.rank2050}위</strong>가 됩니다.
+        </p>
+        <p class="lede" style="font-size:16px">그 전망을 만드는 UN도 틀립니다. 1998년부터 나온 UN 세계인구전망 {revs.length}개 판을 실제 출생 통계로 채점하면, 한국 합계출산율 전망은 <strong>{h.unGraded}번 중 {h.unOverCount}번</strong> 실제보다 높았습니다(<a href="#un">아래</a>).</p>
+        <PageMeta basis={`UN 세계인구전망 2024 (${EST_END}년까지 추정 · 2100년까지 중위 전망) · 과거 판 1998~2022 · 출생 실측 ${b.meta.lastAnnual}년`} orgs={["UN 인구국", "통계청"]} auto={false} collected="2026-12-03" manualNote="UN 원자료는 새 판이 나올 때(2년마다) 다시 받음, 채점은 출생 통계 갱신 때 자동" />
+      </div>
+      <ChartSwitch h={2} views={[{ label: "65세 이상 비율", spec: oldSpec }, { label: "중위연령", spec: medSpec, note: "인구를 나이순으로 세웠을 때 한가운데 사람의 나이" }, { label: "노년부양비", spec: depSpec, note: "15~64세 100명당 65세 이상" }]} table={oldTable} title="나라별 고령화, 1960~2100" sub="굵은 선이 한국" note={projNote} source={SRC.un} derived={false} />
+    </section>
+
+    <div class="grid grid-4">
+      <Stat label="일본과의 시차 (2025)" value={String(lagNow)} unit="년" note={`일본이 65세 이상 ${pct(h.oldShare2025, 0)}였던 해 ≈ ${2025 - lagNow}년`} />
+      <Stat label="일본을 앞지르는 해" value={String(h.overtakeJPN)} unit="년" note={`65세 이상 비율, 같은 해 비교 (이 사이트 추계로도 ${eng.overtakeJPN ?? "–"}년)`} count={false} />
+      <Stat label="2050년 고령화 세계 순위" value={String(h.rank2050)} unit="위" note={`인구 100만 이상 ${nRank}개국, 1위 ${leader2050[0]} ${pct(leader2050[1], 0)}`} />
+      <Stat label="2025년 출산율 낮은 순위" value={String(tfrRank["2025"])} unit="위" note={`${h.tfrFirst1 ? `${h.tfrFirst1}년 처음 1위 · ` : ""}2025년 1위 ${tfrLeader2025[0]} ${tfrLeader2025[1]} (UN 추정)`} />
+    </div>
+
+    <section class="section" id="lag">
+      <h2>다른 나라는 언제 지금의 한국이었나</h2>
+      <p class="section-desc">
+        한국이 해마다 처음 도달한 고령화 수준을, 다른 나라는 몇 년 전에 이미 겪었는지 계산했습니다. 선이 위에 있을수록 그 나라가 앞서 간 길이고, 0 아래로 내려가면 한국이 먼저 갑니다.
+        일본과의 시차는 2000년 {Math.round(lagJ["2000"])}년에서 2025년 {lagNow}년으로 줄었습니다.{" "}
+        {caughtPast.length > 0 && <>{caughtPast.map(([i, y]) => `${name(i)}(${y})`).join("·")}은 이미 한국에 따라잡혔고, </>}
+        {caughtNext.map(([i, y]) => `${name(i)} ${y}년`).join(", ")} 순으로 한국이 앞서 나갑니다.
+      </p>
+      <div class="grid grid-2">
+        <ChartSwitch views={[{ label: "65세 이상 비율", spec: lagSpec("oldShare") }, { label: "중위연령", spec: lagSpec("medianAge") }, { label: "노년부양비", spec: lagSpec("oldDep") }]} table={lagTable} title="그 나라는 몇 년 먼저 겪었나" sub="가로축: 한국 연도 · 세로축: 같은 값에 도달한 시차(년)" note={`시차 = 한국 연도 − 그 나라가 같은 값에 처음 도달한 해(직선 보간). 한국이 그해 처음 넘은 값만 셉니다. 한국보다 30년 넘게 늦는 구간은 그리지 않았습니다. ${projNote}`} source={SRC.un} />
+        <div class="card">
+          <h3 class="card-title">같은 문턱을 넘은 해</h3>
+          <p class="card-sub">65세 이상 비율이 처음 그 값에 도달한 해. 7%·14%·20%는 UN이 고령화사회·고령사회·초고령사회를 나누는 기준입니다.</p>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>나라</th>{th.map((t) => <th class="num">{TH_LABEL[String(t.v)]}</th>)}</tr></thead>
+              <tbody>
+                {TH_PEERS.map((i) => (
+                  <tr style={i === "KOR" ? "font-weight:700" : ""}><td>{name(i)}</td>{th.map((t) => <td class="num">{t.years[i] == null ? (C[i].series.oldShare["1950"] >= t.v ? "1950 전" : "–") : yr(t.years[i])}</td>)}</tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p class="small muted" style="margin-top:8px">
+            한국은 고령화사회(7%)에서 고령사회(14%)까지 {krYear(0.14) - krYear(0.07)}년, 초고령사회(20%)까지 다시 {krYear(0.2) - krYear(0.14)}년이 걸렸습니다. 일본은 {jpYear(0.14) - jpYear(0.07)}년·{jpYear(0.2) - jpYear(0.14)}년이 걸렸습니다. {before1950.join("·")}은 UN 자료가 시작하는 1950년에 이미 7%를 넘었습니다. "–"는 2100년까지 도달하지 않는다는 뜻입니다.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="engine">
+      <h2>이 사이트의 인구 추계로 다시 재 보면</h2>
+      <p class="section-desc">
+        <a href={`${base}korea/`}>대한민국의 미래</a>의 추계는 주민등록 <strong>내국인</strong>을 세고, UN은 국내에 사는 외국인까지 포함한 <strong>상주인구</strong>를 셉니다. 외국인은 젊은 층이 많아서 내국인만 보면 고령화가 조금 더 빠릅니다.
+        그래도 결론은 같습니다. 이 사이트 추계(중위)로 계산한 일본과의 시차는 2025년 {Math.round(eng.lagJPN["2025"])}년이고, 일본을 앞지르는 해는 {eng.overtakeJPN ?? "2050년 이후"}{eng.overtakeJPN ? "년" : ""}입니다.
+      </p>
+      <div class="grid grid-2">
+        <Chart spec={engSpec} title="한국 65세 이상 비율: UN과 이 사이트" sub="2010~2050년. 음영은 이 사이트 출산율 시나리오 범위" note={`이 사이트 추계는 ${eng.baseYear}년 말 주민등록 인구에서 출발(그 전은 실측). 출산율 시나리오가 고령 비율에 미치는 영향은 2050년까지 작습니다.`} source={[SRC.un, SRC.engine]} />
+        <Chart spec={engLagSpec} title="일본과의 시차: UN 전망 vs 이 사이트 추계" sub="한국 연도별, 일본이 같은 65세 이상 비율에 도달한 해와의 차이" note="일본 값은 두 선 모두 UN 2024판." source={[SRC.un, SRC.engine]} />
+      </div>
+    </section>
+
+    <section class="section" id="rank">
+      <h2>세계 순위: {h.rank2025}위에서 {h.rank2050}위로</h2>
+      <p class="section-desc">
+        인구 100만 명 이상 {nRank}개 나라 가운데 한국의 65세 이상 비율 순위는 2025년 {h.rank2025}위입니다. 2050년에는 {tops["2050"][0].name}에 이어 {h.rank2050}위가 됩니다. 2025년 1위는 {rk.oldShare.leader["2025"][0]}({pct(rk.oldShare.leader["2025"][1], 1)})입니다.
+      </p>
+      <div class="grid grid-2">
+        <Chart spec={raceSpec} title="비교 나라의 65세 이상 비율" sub="5년마다, ▶로 1960~2100 재생" note={projNote} source={SRC.un} derived={false} />
+        <div class="card">
+          <h3 class="card-title">65세 이상 비율 세계 상위 10</h3>
+          <p class="card-sub">인구 100만 명 이상 나라·지역</p>
+          <div class="table-wrap">
+            <table style="font-size:14px">
+              <thead><tr><th class="num">순위</th>{TOP_YEARS.map((y) => <th>{y}년</th>)}</tr></thead>
+              <tbody>
+                {Array.from({ length: 10 }, (_, i) => (
+                  <tr><td class="num">{i + 1}</td>{TOP_YEARS.map((y) => { const t = tops[y][i]; return <td style={`white-space:nowrap;${t.iso === "KOR" ? "font-weight:700;color:var(--series-1)" : ""}`}>{t.name} <span class="muted">{pct(t.v, 0)}</span></td>; })}</tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p class="small muted" style="margin-top:8px">한국의 순위: 2000년 {rk.oldShare.rank["2000"]}위 → 2025년 {h.rank2025}위 → 2040년 {rk.oldShare.rank["2040"]}위 → 2050년 {h.rank2050}위 → 2100년 {rk.oldShare.rank["2100"]}위.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="tfr">
+      <h2>출산율은 일본도 가 본 적 없는 곳에 있습니다</h2>
+      <p class="section-desc">
+        합계출산율 1.0 아래로 내려간 나라는 비교 나라 가운데 {below1List.map(([i, y]) => `${name(i)}(${y})`).join(", ")}뿐입니다. 일본과 이탈리아는 UN 전망으로도 2100년까지 1.0 아래로 내려가지 않습니다. 고령화의 시차가 줄어드는 이유가 여기에 있습니다.
+        UN은 한국 출산율이 앞으로 천천히 오른다고 봅니다. 하지만 아래에서 보듯 UN은 지난 25년간 거의 매번 그렇게 봤습니다.
+      </p>
+      <Chart spec={tfrSpec} title="합계출산율, 1970~2100" sub="얇은 검은 선은 통계청 실제 값(1993년~)" note={`${projNote} UN 추정은 통계청 확정치와 조금 다를 수 있습니다.`} source={[SRC.un, SRC.kosis]} />
+    </section>
+
+    <section class="section" id="un">
+      <h2>UN은 한국 출산율을 얼마나 틀렸나</h2>
+      <p class="section-desc">
+        UN 세계인구전망은 2년마다 새 판을 냅니다. 1998년판부터 2024년판까지 {revs.length}개 판이 한국의 <strong>앞날</strong>로 내다본 합계출산율·출생아를 통계청 실제 값과 맞대 봤습니다.
+        판마다 선이 "곧 오른다"를 그리고, 실제(주황)는 그 아래로 계속 미끄러집니다. 고슴도치 가시처럼 생겨서 인구학에서는 이런 그림을 <em>고슴도치 그림</em>이라고 부릅니다.
+      </p>
+      <div class="grid grid-4">
+        <Stat label="실제보다 높게 본 전망" value={`${h.unOverCount}/${h.unGraded}`} unit="번" note="판별·기간별 합계출산율 전망" count={false} />
+        <Stat label="평균 오차" value={pct(h.unTfrMae, 0)} note="|UN ÷ 실제 − 1|, 채점된 전부" />
+        <Stat label="2020~2025년 실제" value={tfr2020Actual?.toFixed(2) ?? "–"} unit="명" note={`UN 예상 ${Math.min(...p2020.map((g) => g.tfr)).toFixed(2)}~${Math.max(...p2020.map((g) => g.tfr)).toFixed(2)} (${p2020[0]?.rev}~${p2020.at(-1)?.rev}년 ${p2020.length}개 판)`} />
+        <Stat label="가장 크게 틀린 전망" value={pct(worst.tfrErr, 0, true)} note={`${worst.rev}년판이 본 ${per(worst)}: ${worst.tfr.toFixed(2)} (실제 ${worst.tfrActual.toFixed(2)})`} />
+      </div>
+      <div style="margin-top:16px"></div>
+      <ChartSwitch views={[{ label: "합계출산율", spec: hedgeTfrSpec }, { label: "출생아 수", spec: hedgeBirthsSpec, note: "UN 출생아는 연평균(5년 구간은 ÷5)" }]} table={gradeTable} title="판마다 UN이 본 한국의 앞날 vs 실제" sub="옅은 선일수록 오래된 판. 주황 굵은 선이 실제" note={`2019년판까지는 5년 구간 값(7월~6월)을 구간 가운데 해에 두고 직선으로 이었습니다. 표의 실제 값은 같은 구간에 맞춰 양 끝 해를 반만 세서 평균(출생아는 합)했습니다.${nc ? ` ${nc.year}년은 이 사이트 나우캐스트.` : ""}`} source={[SRC.unOld, SRC.un, SRC.kosis]} />
+      <div class="grid grid-2" style="margin-top:16px">
+        <div class="card">
+          <h3 class="card-title">판별 첫 채점: 발표 직후 구간</h3>
+          <p class="card-sub">각 판이 나온 뒤 처음 오는 5년(2022·2024년판은 첫해). 가장 가까운 미래도 {byRev.length}개 판 중 {errOver}개가 높게 봤습니다.</p>
+          <BarList items={errBars} format="pctS" diverging />
+        </div>
+        <div class="card">
+          <h3 class="card-title">{r24now ? "이번에는 반대 방향" : "최신 판"}</h3>
+          <p class="small">
+            2024년판은 발표 뒤 두 해를 모두 실제보다 <strong>낮게</strong> 봤습니다. {r24.filter((g) => !g.nowcast).map((g) => `${per(g)} ${g.tfr.toFixed(2)}(실제 ${g.tfrActual.toFixed(2)}, ${pct(g.tfrErr, 0, true)})`).join(", ")}.
+            {r24now && <> {r24now.from}년 전망치 {r24now.tfr.toFixed(2)}명은 이 사이트의 <a href={`${base}births/`}>나우캐스트</a> {r24now.tfrActual.toFixed(2)}명보다 <strong>{pct(-r24now.tfrErr, 0)} 낮습니다</strong>. 이번에는 출생 반등을 못 따라가는 쪽으로 틀리고 있습니다.</>}
+          </p>
+          <p class="small muted">UN은 출산율이 낮은 나라도 장기적으로는 여러 나라가 겪은 회복 경로를 따른다고 보는 통계 모형을 씁니다. 한국처럼 유례없이 낮은 나라에서는 이 가정이 "곧 오른다"를 반복하게 만들었습니다. {un.now["2030"] && <>2024년판은 2030년 한국 합계출산율을 {un.now["2030"].tfr.toFixed(2)}로 봅니다.</>}</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section" id="unpop">
+      <h2>UN이 본 2045년 한국 인구는 판마다 {compact(pMin.pop2045)}~{compact(pMax.pop2045)}명</h2>
+      <p class="section-desc">
+        출산율 전망이 흔들리면 인구 전망도 흔들립니다. 2045년 한국 인구를 가장 적게 본 판은 {pMin.rev}년판({compact(pMin.pop2045)}명), 가장 많이 본 판은 {pMax.rev}년판({compact(pMax.pop2045)}명)입니다. 2010년대 판들은 인구 정점을 2030년대로 봤지만, 최신 판들은 정점이 이미 지났다고 봅니다(2024년판 정점 {popRows.at(-1).peakYear}년).
+      </p>
+      <Chart spec={popSpec} table={popTable} title="판별 한국 총인구 전망" sub="1995~2060년, 각 판의 발표 연도부터" note="UN 총인구는 7월 1일 기준 상주인구(외국인 포함). 2024년판의 2023년까지는 추정치. 2020년 전망 오차는 2024년판 추정과 비교." source={[SRC.unOld, SRC.un]} />
+    </section>
+
+    <section class="section card method" id="method">
+      <h2>방법론</h2>
+      <h3>1. 나라 간 시차</h3>
+      <p>한국의 지표가 해마다 처음 도달한 값(최고 또는 최저 기록을 새로 쓴 해만)에 대해, 비교 나라가 그 값에 처음 도달한 해를 연도 사이 직선 보간으로 구합니다. 시차는 한국 연도에서 그 해를 뺀 값입니다. 양수면 그 나라가 먼저 겪었고, 음수면 한국이 먼저입니다. 1950년에 이미 그 값을 넘었거나 2100년까지 도달하지 않으면 계산하지 않습니다.</p>
+      <h3>2. 세계 순위</h3>
+      <p>UN이 나라·지역(Country/Area)으로 분류한 곳 중 그해 인구가 100만 명 이상인 곳만 셉니다(작은 섬나라·도시국가가 순위를 흔들지 않게). 홍콩·대만·푸에르토리코 같은 지역도 UN 분류를 따라 포함합니다.</p>
+      <h3>3. UN 전망 채점</h3>
+      <ul>
+        <li>판마다 발표 연도 이후에 시작하는 구간만 채점합니다(1998년판 → 2000~2005년부터, 2022·2024년판은 발표 연도부터 해마다). 그 판이 이미 알고 있던 과거는 채점하지 않습니다.</li>
+        <li>2019년판까지의 5년 구간은 a년 7월~(a+5)년 6월이라, 실제 값도 a년과 a+5년을 반만 세서 맞췄습니다.</li>
+        <li>실제 값은 통계청 확정치입니다. 아직 확정되지 않은 해는 이 사이트의 나우캐스트와 비교하고 "나우캐스트"라고 표시합니다.</li>
+        <li>오차 = UN 전망 ÷ 실제 − 1. 모든 판의 중위(Medium) 전망을 씁니다.</li>
+      </ul>
+      <h3>한계</h3>
+      <ul>
+        <li>UN의 한국 값은 상주인구 기준이라 주민등록 내국인 기준인 이 사이트의 다른 페이지 숫자와 조금 다릅니다.</li>
+        <li>UN 추정치(과거)도 새 판이 나올 때 고쳐집니다. 이 페이지의 과거 비교는 2024년판의 추정을 씁니다.</li>
+        <li>판끼리는 출산율이 낮아진 정도뿐 아니라 이민·사망 가정도 다릅니다. 인구 전망 차이를 출산율 탓만으로 볼 수는 없습니다.</li>
+      </ul>
+      <h3>데이터 출처</h3>
+      <ul>{d.meta.sources.map((s: string) => <li>{s}</li>)}</ul>
+    </section>
+  </div>
+</Base>

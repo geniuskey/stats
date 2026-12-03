@@ -131,6 +131,15 @@ def care():
 
 
 @module
+def world():
+    """UN 세계인구전망 결합. 원자료(data/raw/wpp)는 로컬에만 있어 CI에서는 기존 UN 값으로 채점·엔진 비교만 다시 계산."""
+    import build_world
+    r = build_world.build()
+    if r is not None:
+        write("world", r)
+
+
+@module
 def track():
     """예측 성적표: 다른 모듈의 백테스트·기록을 모으므로 마지막에 실행."""
     import build_track

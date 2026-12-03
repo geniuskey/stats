@@ -2,6 +2,7 @@
 export const SERVICES = [
   { slug: "me", name: "소득·자산 분포 속 위치", title: "나는 어디쯤?", short: "나는 어디쯤", desc: "내 나이·연봉·가구소득·순자산이 통계 분포에서 차지하는 위치", combo: ["연말정산", "일자리 소득", "가계금융", "생명표"] },
   { slug: "korea", name: "인구 장기 전망", title: "대한민국의 미래", short: "대한민국", desc: "출생·사망·이동을 결합한 2050년 인구와 고령화 전망", combo: ["출생", "사망", "이민", "연령별 인구"] },
+  { slug: "world", name: "세계 속 한국의 인구", title: "한국은 몇 년 뒤의 일본인가?", short: "세계 속 한국", desc: "UN 세계인구전망으로 잰 나라 간 고령화 시차와 세계 순위, 과거 UN 전망 채점", combo: ["UN 세계인구전망", "14개 나라", "과거 UN 전망", "출생 실측"] },
   { slug: "births", name: "출생아 나우캐스트", title: "올해 아기는 몇 명 태어날까?", short: "출생", desc: "월별 출생·혼인으로 공식 발표보다 먼저 추정한 올해와 내년 출생아", combo: ["월별 출생", "혼인", "합계출산율", "과거 오차"] },
   { slug: "dongne", name: "시군구 인구 추계", title: "우리 동네의 미래", short: "우리 동네", desc: "시군구별 인구 추계와 성장·축소 가능성", combo: ["인구이동", "출생", "사업체", "주택"] },
   { slug: "move", name: "연령별 인구이동", title: "누가, 어디로 이사 가나?", short: "이사", desc: "행정동 전입신고로 본 나이별·지역별 인구이동", combo: ["전입신고", "연령", "행정동", "시군구"] },
@@ -18,7 +19,7 @@ export const SERVICES = [
 
 // 상단 메뉴 묶음 (성적표는 방법론 옆 고정 링크)
 export const NAV_GROUPS = [
-  { title: "인구와 지역", slugs: ["korea", "births", "dongne", "move", "commerce"] },
+  { title: "인구와 지역", slugs: ["korea", "world", "births", "dongne", "move", "commerce"] },
   { title: "교육·의료", slugs: ["school", "univ", "care"] },
   { title: "살림과 일", slugs: ["me", "wage", "housing", "retire", "industry"] },
 ] as const;

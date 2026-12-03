@@ -44,6 +44,13 @@ RULES: dict[str, list[tuple[str, float, float]]] = {
         ("headline.pop2050.mid", 30e6, 56e6),
         ("sidos", 17, 17),
     ],
+    "world": [
+        ("headline.oldShare2025", 0.12, 0.35),
+        ("headline.oldShareJPN2025", 0.2, 0.4),
+        ("headline.unGraded", 20, 80),
+        ("countries", 10, 30),
+        ("un.revs", 10, 20),
+    ],
     "dongne": [("regions", 220, 240)],
     "commerce": [("regions", 220, 240)],
     "school": [("regions", 235, 260), ("backtest.n", 200, 260)],
