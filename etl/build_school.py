@@ -248,7 +248,7 @@ def build(popr):
                 "행정안전부 주민등록인구 (KOSIS DT_1B04006)",
                 "e-지방지표 초등학교 학생수·학교수·학급당 학생수·교원 1인당 학생수 (KOSIS DT_1YL21241, DT_1YL21231, DT_1YL15001, DT_1YL21171)",
                 "교육부·한국교육개발원 교육기본통계 초·중·고 개황 (KOSIS DT_1963003_002~004)",
-                "통계청 장래인구추계 2022년 기준 (KOSIS DT_1BPA001, DT_1BPA004, DT_1BPA402, DT_1BPA403)",
+                f"통계청 장래인구추계 {P.OFFICIAL_BASE}년 기준 (KOSIS DT_1BPA001, DT_1BPA004, DT_1BPA402, DT_1BPA403)",
             ],
         },
         "regions": regions,

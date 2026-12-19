@@ -64,9 +64,9 @@ const leSpec = {
   me: { add: 65, label: "{who} 65세" },
   series: [
     { name: "65세 기대여명 · 여자", color: "var(--series-2)", data: pts(d.lifeHistory["65"].female, 1990) },
-    { name: "여자 (장래생명표 중위, 65~69세)", color: "var(--series-2)", data: pts(d.lifeFuture["65"].female, 2025, 2072), dash: true, label: true },
+    { name: "여자 (장래생명표 중위, 65~69세)", color: "var(--series-2)", data: pts(d.lifeFuture["65"].female, 2025, 2075), dash: true, label: true },
     { name: "65세 기대여명 · 남자", color: "var(--series-1)", data: pts(d.lifeHistory["65"].male, 1990) },
-    { name: "남자 (장래생명표 중위, 65~69세)", color: "var(--series-1)", data: pts(d.lifeFuture["65"].male, 2025, 2072), dash: true, label: true },
+    { name: "남자 (장래생명표 중위, 65~69세)", color: "var(--series-1)", data: pts(d.lifeFuture["65"].male, 2025, 2075), dash: true, label: true },
   ],
 };
 
@@ -85,10 +85,10 @@ const dep = d.dependency;
 // 그림 출처 (KOSIS 표 ID · 작성기관)
 const SRC = {
   life: "통계청 완전생명표(KOSIS DT_1B42)",
-  lifeF: "통계청 장래인구추계(2022년 기준) 장래 생명표(KOSIS DT_1BPA202)",
+  lifeF: "통계청 장래인구추계(2025년 기준) 장래 생명표(KOSIS DT_1BPA202)",
   pension: "통계청 연금통계 연금종류별 수급자(KOSIS DT_1PEN_006)",
   hh: "통계청 가계동향조사 가구주 연령별 가계수지(KOSIS DT_1L9U108)",
-  cpi: "통계청 소비자물가지수 지출목적별(KOSIS DT_1J22001)",
+  cpi: "통계청 소비자물가지수 지출목적별(KOSIS DT_1M25001)",
   cost: "국민연금연구원 국민노후보장패널 노후생활비(KOSIS DT_322001_D003)",
   pop: "행정안전부 주민등록인구 → 숫자 너머 인구 추계",
 };
@@ -374,7 +374,7 @@ const depAreaSpec = dep && {
       <Formula tex={[String.raw`실질수익률 = \dfrac{1 + 수익률}{1 + 물가} - 1`, String.raw`잔고(t+1) = 잔고(t) \times (1 + 실질수익률) - (월 생활비 - 월 연금) \times 12`]} />
       <p>연금도 물가에 연동(국민연금·기초연금은 실제로 CPI 연동)된다고 보고 실질 기준으로 계산합니다. 기본값은 적정 생활비와 65세 이상 평균 연금입니다.</p>
       <h3>4. 부양 구조</h3>
-      <p>행정안전부 주민등록 1세별 인구를 코호트 변화율법으로 추계하고, 통계청 장래인구추계(2022년 기준)의 출산율 시나리오를 결합했습니다. 자세한 방법은 <a href={`${import.meta.env.BASE_URL}korea/`}>대한민국의 미래</a>를 참고하세요.</p>
+      <p>행정안전부 주민등록 1세별 인구를 코호트 변화율법으로 추계하고, 통계청 장래인구추계(2025년 기준)의 출산율 시나리오를 결합했습니다. 자세한 방법은 <a href={`${import.meta.env.BASE_URL}korea/`}>대한민국의 미래</a>를 참고하세요.</p>
       <h3>한계</h3>
       <ul>
         <li>연금 평균은 고액 수급자의 영향을 받습니다. 중위값({manwon(h.pensionMedian)})은 평균보다 {manwon(h.pensionMean - h.pensionMedian)} 낮습니다. 부부가 함께 받는 경우는 반영하지 않았습니다.</li>

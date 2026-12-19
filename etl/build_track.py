@@ -7,7 +7,7 @@
      - 출생 나우캐스트: 1995년 이후 해마다 'M월까지만 알았다면' (births.json)
      - 내년 출생아: 혼인 시차 모형의 1년 앞 예측 (births.json)
      - 대학 지역 배분: 전국 입학자가 줄던 시기의 시도별 배분 (univ.json)
-     - 참고: 통계청 장래인구추계(2022년 기준) 출생아 vs 실제
+     - 참고: 통계청 장래인구추계(2022년 기준, 보관본) 출생아 vs 실제
   2. 실시간 장부(ledger): ETL을 돌릴 때마다 '아직 오지 않은 해'의 예측을 적어 두고,
      실측이 나오면 자동으로 채점한다. 사후에 고칠 수 없게 git 이력에 남는다.
 """
@@ -89,7 +89,7 @@ def pop_backtest(popr):
 
 def official_births(korea):
     b = korea["births"]
-    act, off = b["actual"], b["official"]
+    act, off = b["actual"], b["official2022"]
     rows = []
     for y in sorted(act, key=int):
         if int(y) >= 2023 and y in off.get("mid", {}):

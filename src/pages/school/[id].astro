@@ -70,7 +70,7 @@ const SRC = {
   pop: "행정안전부 주민등록인구 1세별(KOSIS DT_1B04006)",
   edu: "교육부·한국교육개발원 교육기본통계 초·중·고 개황(KOSIS DT_1963003_002~004)",
   jiji: "e-지방지표 초등학교 학생수·학교수(KOSIS DT_1YL21241, DT_1YL21231)",
-  proj: "통계청 장래인구추계 2022년 기준 출산율 시나리오(KOSIS DT_1BPA001 등)",
+  proj: "통계청 장래인구추계 2025년 기준 출산율 시나리오(KOSIS DT_1BPA001 등)",
 };
 const bt = r.backtest;
 const btRows = bt ? Object.entries(bt).map(([y, v]: any) => [y, int(v.pred), int(v.actual), pct(v.pred / v.actual - 1, 1, true)]) : [];

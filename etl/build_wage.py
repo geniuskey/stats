@@ -3,7 +3,7 @@
 결합 데이터
   - 고용노동부 사업체노동력조사 월평균 임금총액 (1인 이상 사업체, 산업별)  DT_118N_MON041/051/054
   - e-지방지표 시도별 상용 월평균 임금                                      DT_1YL15006
-  - 통계청 소비자물가지수(지출목적별·품목), 생활물가지수, 자가주거비포함지수   DT_1J22001/005/006
+  - 통계청 소비자물가지수(지출목적별·품목), 생활물가지수, 자가주거비포함지수   DT_1M25001/005/006 (2025=100)
   - 소득세법·4대보험 요율(코드로 구현한 간이 세금 계산)
 
 새 지표
@@ -44,13 +44,16 @@ SECTIONS = {
     "P": "교육서비스업", "Q": "보건·사회복지", "R": "예술·스포츠·여가", "S": "협회·수리·개인서비스",
 }
 
-# 소비자물가 품목 (지출목적별 표 DT_1J22001 코드)
+# 소비자물가 품목 (지출목적별 표 DT_1M25001 코드)
+# 2025=100 개편(2026년 12월)에서 품목 코드가 다시 매겨졌다. 코드는 이름으로 확인할 것
+# (예: 옛 K01119 자장면 → 새 K01118, 새 K01119는 짬뽕). 유치원납입금은 품목에서 빠졌다.
+CPI_TABLE = "DT_1M25001"
 CPI_ITEMS = {
     "0": "총지수", "A01": "식료품", "D": "주거·수도·광열", "D01101": "전세", "D01102": "월세",
     "D04201": "공동주택관리비", "D05101": "전기료", "G02101": "휘발유", "G03201": "시내버스료",
-    "K01119": "자장면", "K01129": "치킨", "K01127": "김밥", "K01112": "삼겹살(외식)",
-    "K01133": "커피(외식)", "K01130": "햄버거", "A01110": "라면", "A01101": "쌀",
-    "B01101": "소주", "H03102": "휴대전화료", "J04101": "초등학생학원비", "J01101": "유치원납입금",
+    "K01118": "자장면", "K01129": "치킨", "K01127": "김밥", "K01111": "삼겹살(외식)",
+    "K01134": "커피(외식)", "K01130": "햄버거", "A01109": "라면", "A01101": "쌀",
+    "B01101": "소주", "H02102": "휴대전화료", "J04102": "초등학생학원비",
 }
 # 시도 코드(CPI C 분류) -> 표준 시도 / e-지방지표 코드
 SIDO = [  # (표준코드, 이름, CPI 코드, e-지방지표 코드)
@@ -105,6 +108,16 @@ def wage_2026_estimate(itm: str, last_annual: float):
         return None, 0
     g = (sum(m26.values()) / n) / (sum(same) / n)
     return last_annual * g, n
+
+
+def check_names(series: dict, items: dict):
+    """품목 코드가 엉뚱한 품목을 가리키면 멈춘다 (CPI 개편 때 코드가 다시 매겨진다)."""
+    meta = kosis.meta("101", CPI_TABLE)
+    names = {m["ITM_ID"]: m["ITM_NM"].replace(" ", "") for m in meta if m.get("OBJ_ID") == "E"}
+    bad = [f"{c}={names.get(c)}(기대 {n})" for c, n in items.items()
+           if c not in series or (len(c) > 3 and names.get(c) != n.replace(" ", ""))]
+    if bad:
+        raise SystemExit(f"{CPI_TABLE} 품목 코드가 맞지 않습니다: {', '.join(bad)}")
 
 
 def cpi_series(tbl: str, objs_fn, codes: list[str]):
@@ -270,11 +283,12 @@ def build():
         regular["0"][BASE + 1] = r26
 
     # --- 물가 (전국)
-    cpi, cpi_months = cpi_series("DT_1J22001", lambda c: {1: "T10", 2: c}, list(CPI_ITEMS))
-    life, _ = cpi_series("DT_1J22005", lambda c: {1: "T10", 2: c}, ["110"])
-    own, _ = cpi_series("DT_1J22006", lambda c: {1: c}, ["20"])
+    cpi, cpi_months = cpi_series(CPI_TABLE, lambda c: {1: "T10", 2: c}, list(CPI_ITEMS))
+    check_names(cpi, CPI_ITEMS)
+    life, _ = cpi_series("DT_1M25005", lambda c: {1: "T10", 2: c}, ["110"])
+    own, _ = cpi_series("DT_1M25006", lambda c: {1: "T10", 2: c}, ["10"])
     cpi_all = cpi["0"]
-    deflators = {"cpi": cpi_all, "living": life["110"], "ownHousing": own["20"]}
+    deflators = {"cpi": cpi_all, "living": life["110"], "ownHousing": own["10"]}
 
     years = sorted(y for y in total["0"] if y >= WAGE_START)
     last = years[-1]
@@ -344,7 +358,7 @@ def build():
     rwage: dict[str, dict[int, float]] = {}
     for r in rw:
         rwage.setdefault(r["C1"], {})[int(r["PRD_DE"])] = num(r["DT"])
-    rc = kosis.data("101", "DT_1J22001", objs={1: "+".join(s[2] for s in SIDO), 2: "0"}, start=str(WAGE_START), end=str(BASE))
+    rc = kosis.data("101", CPI_TABLE, objs={1: "+".join(s[2] for s in SIDO), 2: "0"}, start=str(WAGE_START), end=str(BASE))
     rcpi: dict[str, dict[int, float]] = {}
     for r in rc:
         rcpi.setdefault(r["C1"], {})[int(r["PRD_DE"])] = num(r["DT"])
@@ -397,7 +411,7 @@ def build():
     calc = {
         "cpi": {y: round(v, 3) for y, v in sorted(cpi_all.items())},
         "living": {y: round(v, 3) for y, v in sorted(life["110"].items())},
-        "ownHousing": {y: round(v, 3) for y, v in sorted(own["20"].items())},
+        "ownHousing": {y: round(v, 3) for y, v in sorted(own["10"].items())},
         "jeonse": {y: round(v, 3) for y, v in sorted(cpi["D01101"].items())},
         "wolse": {y: round(v, 3) for y, v in sorted(cpi["D01102"].items())},
         "wage": {y: rnd(v) for y, v in sorted(total["0"].items())},
@@ -430,9 +444,9 @@ def build():
             "sources": [
                 "고용노동부 사업체노동력조사 산업/규모별 임금 및 근로시간 (KOSIS DT_118N_MON041, DT_118N_MON051, DT_118N_MON054)",
                 "e-지방지표 시도별 상용 월평균 임금 (KOSIS DT_1YL15006)",
-                "통계청 소비자물가지수 지출목적별·품목 (KOSIS DT_1J22001)",
-                "통계청 생활물가지수 (KOSIS DT_1J22005)",
-                "통계청 자가주거비포함 소비자물가지수 (KOSIS DT_1J22006)",
+                "통계청 소비자물가지수 지출목적별·품목, 2025=100 (KOSIS DT_1M25001)",
+                "통계청 생활물가지수, 2025=100 (KOSIS DT_1M25005)",
+                "통계청 자가주거비포함 소비자물가지수, 2025=100 (KOSIS DT_1M25006)",
                 "소득세법 근로소득공제·세율·근로소득세액공제, 국민연금·건강보험·장기요양·고용보험 요율(연도별)",
             ],
         },

@@ -3,17 +3,27 @@
 결합
   - 주민등록 1세별 인구(2015~2025) + 자체 코호트 추계(pop.py) → 2050년 내국인 인구·연령구조
   - 인구동향 출생아·합계출산율(실측) vs 장래인구추계 시나리오 출생아 → "현실은 어느 시나리오를 따라가나"
-  - 장래인구추계(2022년 기준) 공식 지표와 비교
+  - 장래인구추계(2025년 기준, pop.OFFICIAL_BASE) 공식 지표와 비교
+  - 직전 추계(2022년 기준) 출생아는 KOSIS에서 사라져 etl/official_2022.json에 보관한 값으로 채점
 """
 from __future__ import annotations
 
+import json
 from collections import defaultdict
+from pathlib import Path
 
 import kosis
 import pop as P
 from regions import SIDO
 
 YEARS = list(range(2015, P.END_YEAR + 1))
+OFFICIAL_2022 = Path(__file__).resolve().parent / "official_2022.json"
+
+
+def official_2022_births() -> dict[str, dict[int, float]]:
+    """직전 공식 추계(2022년 기준) 시나리오별 출생아 — 고정 보관본."""
+    b = json.loads(OFFICIAL_2022.read_text())["births"]
+    return {s: {int(y): v for y, v in d.items()} for s, d in b.items()}
 GROUPS5 = [(a, a + 4) for a in range(0, 100, 5)] + [(100, 100)]
 
 
@@ -76,7 +86,7 @@ def first_year(row: dict, field: str, thr: float, above=True):
 def official():
     """공식 장래인구추계 주요 지표 (중위/고위/저위)."""
     codes = {"10": "total", "33": "oldShare", "42": "oldDep", "60": "medianAge", "22": "work", "23": "old"}
-    rows = kosis.data("101", "DT_1BPA002", objs={1: "1+2+3", 2: "+".join(codes)}, start="2022", end="2072")
+    rows = kosis.data("101", "DT_1BPA002", objs={1: "1+2+3", 2: "+".join(codes)}, start=str(P.OFFICIAL_BASE), end=str(P.OFFICIAL_END))
     names = {"1": "mid", "2": "high", "3": "low"}
     out = {v: defaultdict(dict) for v in names.values()}
     for r in rows:
@@ -135,15 +145,19 @@ def build(popr):
     # 출생: 실측 vs 공식 시나리오
     b_act, tfr = births_actual()
     fert_births = popr["fert"]["births"]
+    old = official_2022_births()
     births = {
         "actual": {y: round(v) for y, v in sorted(b_act.items())},
         "tfr": tfr,
         "official": {s: {y: round(v) for y, v in sorted(fert_births[s].items()) if y <= 2050} for s in fert_births},
+        "official2022": {s: {y: round(v) for y, v in sorted(old[s].items())} for s in old},
         "projected": {s: {y: round(popr["proj"]["00"][s][y][0]) for y in range(P.BASE_YEAR + 1, 2051)} for s in ("low", "mid", "high")},
     }
-    # 실제 출생이 어느 시나리오에 가까운가 (최근 연도)
+    # 실제 출생이 직전 추계(2022년 기준)의 어느 시나리오에 가까운가 (최근 연도).
+    # 새 추계는 기준연도부터 시작해 실측과 겹치는 해가 없으므로 직전 추계로 채점한다.
     ly = max(b_act)
-    gaps = {s: b_act[ly] / fert_births[s][ly] - 1 for s in fert_births if ly in fert_births[s]}
+    gaps = {s: b_act[ly] / old[s][ly] - 1 for s in old if ly in old[s]}
+    pk = max((y for y in fert_births["mid"] if y <= 2050), key=lambda y: fert_births["mid"][y])
 
     # 시도
     sidos = []
@@ -166,10 +180,12 @@ def build(popr):
         "meta": {
             "baseYear": P.BASE_YEAR,
             "endYear": P.END_YEAR,
+            "officialBase": P.OFFICIAL_BASE,
             "sources": [
                 "행정안전부 주민등록인구 1세별 (KOSIS DT_1B04006) — 내국인 기준",
                 "통계청 인구동향조사 출생아 수·합계출산율 (KOSIS DT_1B81A23)",
-                "통계청 장래인구추계 2022년 기준 (KOSIS DT_1BPA001, DT_1BPA002, DT_1BPA004, DT_1BPA402, DT_1BPA403)",
+                f"통계청 장래인구추계 {P.OFFICIAL_BASE}년 기준 (KOSIS DT_1BPA001, DT_1BPA002, DT_1BPA004, DT_1BPA402, DT_1BPA403)",
+                "통계청 장래인구추계 2022년 기준 출생아 (당시 KOSIS DT_1BPA004·DT_1BPA403, etl/official_2022.json에 보관)",
             ],
         },
         "national": nat,
@@ -200,7 +216,8 @@ def build(popr):
             "birthsLatestYear": ly,
             "birthsLatest": round(b_act[ly]),
             "tfrLatest": tfr.get(ly),
-            "birthsVsScenario": {s: round(v, 4) for s, v in gaps.items()},
+            "birthsVsScenario": {s: round(v, 4) for s, v in gaps.items()},  # 직전(2022년 기준) 추계 대비
+            "birthsPeakMid": {"year": pk, "births": round(fert_births["mid"][pk])},  # 새 추계 중위의 2050년까지 최대
         },
         "village": {  # 100명 마을
             str(y): {

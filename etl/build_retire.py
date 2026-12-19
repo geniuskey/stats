@@ -4,7 +4,7 @@
   - 완전생명표(1세별) 기대여명 (KOSIS DT_1B42) + 장래 생명표 (DT_1BPA202)
   - 연금통계: 65세 이상 연금 종류별 수급률·월평균 수급액 (DT_1PEN_006)
   - 가계동향조사: 가구주 연령별 월평균 소비지출·항목별 (DT_1L9U108, 전국 1인 이상)
-  - 소비자물가지수 지출목적별 (DT_1J22001)
+  - 소비자물가지수 지출목적별, 2025=100 (DT_1M25001)
   - 국민노후보장패널: 필요 최소·적정 노후생활비 (국민연금연구원, DT_322001_D003)
   - 주민등록 기반 인구추계 (pop.py)
 
@@ -21,6 +21,7 @@ import json
 from pathlib import Path
 
 import kosis
+import pop as P
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "src" / "data" / "retire.json"
@@ -82,7 +83,7 @@ def life_table():
 
 def future_life():
     """장래 생명표(중위) 60-64세·65-69세 기대여명 (5세 연령군 첫 나이 기준)."""
-    rows = kosis.data("101", "DT_1BPA202", itm="T40", objs={1: "1", 2: "ALL", 3: "260+280"}, start="2025", end="2072")
+    rows = kosis.data("101", "DT_1BPA202", itm="T40", objs={1: "1", 2: "ALL", 3: "260+280"}, start=str(P.OFFICIAL_BASE), end=str(P.OFFICIAL_END))
     out = {"60": {"male": {}, "female": {}}, "65": {"male": {}, "female": {}}}
     for r in rows:
         a = "60" if r["C3"] == "260" else "65"
@@ -135,7 +136,7 @@ def household():
 
 
 def cpi():
-    rows = kosis.data("101", "DT_1J22001", objs={1: "T10", 2: "+".join(["0"] + list(CPI_CATS))}, start="2000", end="2030")
+    rows = kosis.data("101", "DT_1M25001", objs={1: "T10", 2: "+".join(["0"] + list(CPI_CATS))}, start="2000", end="2030")
     out = {}
     for r in rows:
         out.setdefault(r["C2"], {})[int(r["PRD_DE"])] = num(r["DT"])
@@ -292,10 +293,10 @@ def build():
             "lifeYear": ly, "pensionYear": pen_year, "hhYear": hh_year, "cpiYear": cpi_year, "livingCostYear": lc_year,
             "sources": [
                 "통계청 완전생명표 1세별 기대여명 (KOSIS DT_1B42)",
-                "통계청 장래인구추계 2022년 기준 장래 생명표 (KOSIS DT_1BPA202)",
+                f"통계청 장래인구추계 {P.OFFICIAL_BASE}년 기준 장래 생명표 (KOSIS DT_1BPA202)",
                 "통계청 연금통계 연금종류별 연금수급자 (KOSIS DT_1PEN_006)",
                 "통계청 가계동향조사 가구주 연령별 월평균 가계수지, 전국 1인 이상 (KOSIS DT_1L9U108)",
-                "통계청 소비자물가지수 지출목적별 (KOSIS DT_1J22001)",
+                "통계청 소비자물가지수 지출목적별, 2025=100 (KOSIS DT_1M25001)",
                 "국민연금연구원 국민노후보장패널 필요 최소·적정 노후생활비 (KOSIS DT_322001_D003)",
                 "행정안전부 주민등록인구 기반 자체 추계 (pop.py)",
             ],

@@ -6,7 +6,7 @@
   - 지역 고유의 이동 효과는 해마다 15%씩(DECAY = 0.85) 전국 평균으로 수렴시킨다(감쇠). 과거 개발 붐이 영원히 지속된다고 가정하지 않기 위함.
   P(0, t) = CR × W(t) × f_s(t)
   - CR: 20~44세 여성 1명당 0세 인구 비율(최근 3년 평균)
-  - f_s(t): 통계청 장래인구추계(2022년 기준) 시나리오별 '가임여성 1명당 출생아' 지수 (2025=1)
+  - f_s(t): 통계청 장래인구추계(OFFICIAL_BASE년 기준) 시나리오별 '가임여성 1명당 출생아' 지수 (2025=1)
 """
 from __future__ import annotations
 
@@ -27,6 +27,10 @@ TRANSITIONS = [(2022, 2023), (2023, 2024), (2024, 2025)]
 DECAY = 0.85
 NAGE = 101  # 0..99, 100+
 W_LO, W_HI = 20, 44
+# 통계청 장래인구추계 기준연도. KOSIS는 새 추계가 나오면 같은 표 ID를 덮어쓴다(2026년 12월: 2022→2025년 기준).
+# 바뀌면 check_official_base()가 멈추므로 페이지 문구·etl/official_2022.json 쓰임새를 확인하고 올릴 것.
+OFFICIAL_BASE = 2025
+OFFICIAL_END = 2075
 
 
 def age_codes() -> list[str]:
@@ -103,22 +107,31 @@ def add_sido_totals(series: dict[int, dict[str, list[float]]], units: list[str])
 
 # ---------------------------------------------------------------- 출산 시나리오
 
+def check_official_base():
+    prd = kosis._get("statisticsData.do", {"method": "getMeta", "type": "PRD", "orgId": "101", "tblId": "DT_1BPA004"})
+    start, end = int(prd[0]["STRT_PRD_DE"]), int(prd[0]["END_PRD_DE"])
+    if (start, end) != (OFFICIAL_BASE, OFFICIAL_END):
+        raise SystemExit(f"통계청 장래인구추계가 바뀌었습니다: DT_1BPA004 {start}~{end}년 (코드는 {OFFICIAL_BASE}~{OFFICIAL_END}년 기준). "
+                         "pop.py OFFICIAL_BASE/OFFICIAL_END와 페이지의 'N년 기준' 문구를 확인하세요.")
+
+
 def fertility_index() -> dict[str, dict[int, float]]:
     """시나리오별 f(t) = [출생아(t)/20~44세 여성(t)] / [같은 값(2025)]."""
+    check_official_base()
     w_codes = ["120", "130", "150", "160", "180"]
     births = {}
     women = {}
     # 중위
-    b = kosis.data("101", "DT_1BPA004", objs={1: "1", 2: "20"}, start="2022", end=str(END_YEAR))
+    b = kosis.data("101", "DT_1BPA004", objs={1: "1", 2: "20"}, start=str(OFFICIAL_BASE), end=str(END_YEAR))
     births["mid"] = {int(r["PRD_DE"]): float(r["DT"]) * 1000 for r in b}
-    w = kosis.data("101", "DT_1BPA001", objs={1: "1", 2: "2", 3: "+".join(w_codes)}, start="2022", end=str(END_YEAR))
+    w = kosis.data("101", "DT_1BPA001", objs={1: "1", 2: "2", 3: "+".join(w_codes)}, start=str(OFFICIAL_BASE), end=str(END_YEAR))
     women["mid"] = {}
     for r in w:
         women["mid"][int(r["PRD_DE"])] = women["mid"].get(int(r["PRD_DE"]), 0) + float(r["DT"])
     for s, code in (("high", "01"), ("low", "02")):
-        b = kosis.data("101", "DT_1BPA403", objs={1: code, 2: "20"}, start="2022", end=str(END_YEAR))
+        b = kosis.data("101", "DT_1BPA403", objs={1: code, 2: "20"}, start=str(OFFICIAL_BASE), end=str(END_YEAR))
         births[s] = {int(r["PRD_DE"]): float(r["DT"]) * 1000 for r in b}
-        w = kosis.data("101", "DT_1BPA402", objs={1: code, 2: "2", 3: "+".join(w_codes)}, start="2022", end=str(END_YEAR))
+        w = kosis.data("101", "DT_1BPA402", objs={1: code, 2: "2", 3: "+".join(w_codes)}, start=str(OFFICIAL_BASE), end=str(END_YEAR))
         women[s] = {}
         for r in w:
             women[s][int(r["PRD_DE"])] = women[s].get(int(r["PRD_DE"]), 0) + float(r["DT"])

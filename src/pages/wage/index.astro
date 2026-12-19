@@ -26,8 +26,8 @@ const lastRow = nat.find((r) => r.year === LAST);
 // 그림 출처 (KOSIS 표 ID · 작성기관)
 const SRC = {
   wage: "고용노동부 사업체노동력조사 월평균 임금총액(KOSIS DT_118N_MON041·MON051·MON054)",
-  cpi: "통계청 소비자물가지수(KOSIS DT_1J22001)",
-  living: "통계청 생활물가지수(KOSIS DT_1J22005)",
+  cpi: "통계청 소비자물가지수(KOSIS DT_1M25001)",
+  living: "통계청 생활물가지수(KOSIS DT_1M25005)",
   tax: "소득세법·4대보험 연도별 요율",
   regWage: "e-지방지표 시도별 상용 월평균 임금(KOSIS DT_1YL15006)",
 };
@@ -314,7 +314,7 @@ const simJson = JSON.stringify({
         <p class="card-sub">(임금 상승률 ÷ 품목 가격 상승률) − 1</p>
         <BarList items={itemBars} format="pct1" diverging />
         <p class="small muted" style="margin-top:12px">
-          제외: {excluded.map((i) => `${i.name}(가격지수 ${pct(i.priceChange, 0, true)}, 무상보육·유아교육 지원 확대에 따른 정책 효과)`).join(", ")}. 가격지수 기반의 상대 비교이며 절대 가격(원)이 아닙니다.
+          {excluded.length > 0 && `제외: ${excluded.map((i) => `${i.name}(가격지수 ${pct(i.priceChange, 0, true)}, 무상보육·유아교육 지원 확대에 따른 정책 효과)`).join(", ")}. `}가격지수 기반의 상대 비교이며 절대 가격(원)이 아닙니다.
         </p>
       </div>
     </section>

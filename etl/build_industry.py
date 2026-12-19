@@ -20,6 +20,7 @@ import sys
 from pathlib import Path
 
 import kosis
+import pop as P
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "src" / "data" / "industry.json"
@@ -326,7 +327,7 @@ def build():
                 "통계청 경제활동인구조사 연령계층별 고용률 (KOSIS DT_1DA7002S)",
                 "한국은행 국민계정 경제활동별 실질 GDP (KOSIS DT_200Y106)",
                 "통계청·관세청 기업특성별 무역통계 산업별 수출 (KOSIS DT_1TEC_P320)",
-                "행정안전부 주민등록인구 + 통계청 장래인구추계 2022년 기준 (pop.py 추계)",
+                f"행정안전부 주민등록인구 + 통계청 장래인구추계 {P.OFFICIAL_BASE}년 기준 (pop.py 추계)",
             ],
         },
         "national": national,
