@@ -1,5 +1,6 @@
 ---
 import Formula from "../../components/Formula.astro";
+import OecdSection from "../../components/OecdSection.astro";
 import { pageTitle, svcName } from "../../lib/nav";
 import Base from "../../layouts/Base.astro";
 import Chart from "../../components/Chart.astro";
@@ -236,6 +237,8 @@ const demBars = (key: "top" | "bottom") => {
         </table>
       </div>
     </section>
+
+    <OecdSection page="care" desc="늘어나는 의료 수요를 감당할 자원은 다른 나라와 견주어 어떨까요? 의사·병상·진료 횟수와 고령 인구 비율을 OECD 회원국과 비교했습니다." />
 
     <section class="section card method" id="method">
       <h2>방법론</h2>

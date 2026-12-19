@@ -1,0 +1,229 @@
+---
+import { pageTitle, svcName } from "../../lib/nav";
+import Base from "../../layouts/Base.astro";
+import ChartSwitch from "../../components/ChartSwitch.astro";
+import OecdStrip from "../../components/OecdStrip.astro";
+import PageMeta from "../../components/PageMeta.astro";
+import FigureFoot from "../../components/FigureFoot.astro";
+import { INTL, IND, cname, fmtVal, rankInfo, rankChange, josa, shortLabel, groupSummary, type Indicator } from "../../lib/intl";
+import { pts } from "../../lib/series";
+import updated from "../../data/updated.json";
+
+const base = import.meta.env.BASE_URL;
+const all = INTL.indicators;
+const N = INTL.meta.members;
+const first = all.filter((d) => d.rank === 1);
+const last = all.filter((d) => d.rank === d.n);
+const top3 = all.filter((d) => d.rank <= 3).sort((a, b) => a.rank - b.rank);
+const bottom3 = all.filter((d) => d.n - d.rank < 3).sort((a, b) => b.rank / b.n - a.rank / a.n);
+const edge = all.filter((d) => rankInfo(d).place <= 3).length;
+const list = (xs: Indicator[]) => xs.map(shortLabel).join("·");
+
+// 한눈에: 한국이 회원국 사이 어디쯤인지 (0 = 가장 낮음, 100 = 가장 높음)
+const pos = (d: Indicator) => (d.n - d.rank) / (d.n - 1);
+// 손으로 쓴 설명은 그 설명이 맞는 동안만 쓴다(자동 갱신으로 순위가 바뀌면 자동 요약으로 바뀜)
+const R = (k: string) => IND[k] ? rankInfo(IND[k]) : null;
+const hi = (k: string, n = 3) => R(k)?.side === "high" && R(k)!.place <= n;
+const lo = (k: string, n = 3) => R(k)?.side === "low" && R(k)!.place <= n;
+const firstOld = IND.old ? rankChange(IND.old) : null;
+const GROUPS = [
+  { id: "pop", title: "인구", keys: ["tfr", "old", "lifeExp"],
+    text: "아이는 가장 적게 낳고, 오래 삽니다. 65세 이상 비율은 아직 가운데쯤이지만 순위가 빠르게 올라가고 있습니다.",
+    ok: lo("tfr", 1) && hi("lifeExp", 8) && IND.old && Math.abs(IND.old.rank - IND.old.n / 2) <= 6 && firstOld && firstOld.rankFrom - firstOld.rankTo >= 5 },
+  { id: "work", title: "일과 소득", keys: ["wage", "hours", "gwg", "gini", "poverty", "debt"],
+    text: "평균 임금은 OECD 평균 근처지만, 더 오래 일하고 남녀 임금 차이는 가장 큽니다.",
+    ok: IND.wage && Math.abs(IND.wage.kor / IND.wage.mean - 1) < 0.1 && hi("hours", 10) && hi("gwg", 1) },
+  { id: "old", title: "노후", keys: ["oldPoverty", "nrr", "exitAge"],
+    text: "늦게까지 일해도 연금이 은퇴 전 소득을 대신하는 몫은 작고, 노인 빈곤율은 가장 높습니다.",
+    ok: hi("exitAge", 8) && lo("nrr", 8) && hi("oldPoverty", 1) },
+  { id: "health", title: "의료", keys: ["phys", "consult", "beds"],
+    text: "의사는 적은데 병원에는 가장 자주 가고, 병상은 가장 많습니다.",
+    ok: lo("phys", 5) && hi("consult", 1) && hi("beds", 1) },
+  { id: "edu", title: "교육", keys: ["attain", "ptr"], text: "젊은 층의 대학 졸업 비율은 가장 높습니다.", ok: hi("attain", 1) },
+  { id: "ind", title: "산업", keys: ["manuf", "rnd", "selfEmp"],
+    text: "제조업과 연구개발 비중은 최상위권이고, 자영업자 비율도 높은 편입니다.",
+    ok: hi("manuf", 3) && hi("rnd", 3) && hi("selfEmp", 12) },
+].map((g) => ({ ...g, desc: g.ok ? g.text : groupSummary(g.keys.map((k) => IND[k]).filter(Boolean)) }));
+// 순서: 그룹 순서대로
+const ordered = GROUPS.flatMap((g) => g.keys.map((k) => IND[k]).filter(Boolean));
+
+// 추이: 한국 · 일본 · 미국 · OECD 평균
+const PEER_COLOR: Record<string, string> = { KOR: "var(--series-1)", JPN: "var(--series-2)", USA: "var(--series-7)" };
+const TREND_KEYS = ["attain", "beds", "lifeExp", "wage", "hours", "tfr", "rnd", "consult"];
+const trendView = (d: Indicator) => {
+  const meanSeries = Object.fromEntries(Object.entries(d.hist).map(([y, h]) => [y, h.mean]));
+  return {
+    label: shortLabel(d),
+    note: d.desc,
+    spec: {
+      type: "line" as const, yFormat: d.fmt as any, height: 320, zeroBased: d.key !== "lifeExp" && d.key !== "hours",
+      series: [
+        { name: "OECD 평균", color: "var(--neutral-series)", data: pts(meanSeries), width: 2, dash: true, label: true },
+        ...["USA", "JPN", "KOR"].filter((i) => d.series[i]).map((i) => ({ name: cname(i), color: PEER_COLOR[i], data: pts(d.series[i]), width: i === "KOR" ? 3.5 : 1.75, label: true })),
+      ],
+    },
+  };
+};
+const trendKeys = TREND_KEYS.filter((k) => IND[k]);
+const trendTable = {
+  headers: ["지표", "처음 비교한 해", "그때 한국 순위", "최근", "지금 한국 순위"],
+  rows: all.map((d) => {
+    const c = rankChange(d);
+    return c ? [d.label, String(c.from), `${c.rankFrom}/${c.nFrom}`, String(c.to), `${c.rankTo}/${c.nTo}`] : [d.label, "–", "–", "–", "–"];
+  }),
+};
+const movers = all.map((d) => ({ d, c: rankChange(d) })).filter((x) => x.c && x.c.from <= 2010 && Math.abs(x.c.rankFrom - x.c.rankTo) >= 8).sort((a, b) => Math.abs(b.c!.rankFrom - b.c!.rankTo) - Math.abs(a.c!.rankFrom - a.c!.rankTo));
+const sources = [...new Set(all.map((d) => d.source))];
+const years = all.map((d) => d.refYear);
+---
+<Base title={pageTitle("oecd")} active="oecd" description={`이 사이트가 다루는 주제 ${all.length}가지를 OECD ${N}개 회원국과 비교했습니다. 한국은 ${list(first)}에서 가장 높고, ${list(last)}에서 가장 낮습니다.`}>
+  <div class="wrap">
+    <section class="hero">
+      <div class="eyebrow">{svcName("oecd")} · OECD × 세계은행 × 이 사이트의 주제</div>
+      <h1>OECD {N}개국 사이에 놓으면, 한국은 {all.length}개 지표 중 {edge}개에서 양 끝 세 자리 안에 있습니다</h1>
+      <p class="lede">
+        이 사이트는 출산·임금·집값·노후·의료·학교를 한국 안에서 들여다봅니다. 이 페이지는 같은 주제를 바깥에서 봅니다.
+        한국은 <strong>{list(first)}</strong>에서 OECD 회원국 중 가장 높고, <strong>{list(last)}</strong>에서 가장 낮습니다.
+        평균 근처에 있는 지표보다 끝에 있는 지표가 더 많습니다.
+      </p>
+      <PageMeta basis={`나라마다 ${Math.min(...years)}~${Math.max(...years)}년 무렵 가장 최근 값`} orgs={["OECD", "세계은행"]} />
+    </section>
+
+    <section class="section" id="glance">
+      <h2>한눈에: 한국은 어느 쪽 끝에 있나</h2>
+      <p class="section-desc">
+        지표마다 OECD 회원국을 값 순서로 세웠을 때 한국의 자리입니다. 왼쪽 끝이 가장 낮은 나라, 오른쪽 끝이 가장 높은 나라, 가운데 선이 한가운데 나라입니다.
+        좋고 나쁨이 아니라 크기의 순서입니다. 이름을 누르면 아래 자세한 비교로 갑니다.
+      </p>
+      <figure class="card" style="margin:0" id="fig-glance">
+        <h3 class="card-title">OECD 회원국 순서 속 한국의 자리</h3>
+        <p class="card-sub">점이 한국. 양 끝 세 자리 안이면 진한 점과 굵은 이름</p>
+        <div class="gl" role="list">
+          {GROUPS.map((g) => (
+            <>
+              <div class="gl-group" role="presentation">{g.title}</div>
+              {g.keys.map((k) => IND[k]).filter(Boolean).map((d) => {
+                const r = rankInfo(d);
+                const p = pos(d) * 100;
+                return (
+                  <a class={`gl-row ${r.place <= 3 ? "gl-edge" : ""}`} href={`#oecd-${d.key}`} role="listitem">
+                    <span class="gl-name">{d.label}</span>
+                    <span class="gl-track" aria-hidden="true">
+                      <span class="gl-mid"></span>
+                      <span class="gl-bar" style={p >= 50 ? `left:50%;width:${p - 50}%` : `left:${p}%;width:${50 - p}%`}></span>
+                      <span class="gl-dot" style={`left:${p}%`}></span>
+                    </span>
+                    <span class="gl-val"><span class="gl-rank">{r.short}</span> <span class="muted">{fmtVal(d, d.kor)}</span></span>
+                  </a>
+                );
+              })}
+            </>
+          ))}
+          <div class="gl-axis" aria-hidden="true"><span></span><span class="gl-axis-track"><span>← 가장 낮은 나라</span><span>한가운데</span><span>가장 높은 나라 →</span></span></div>
+        </div>
+        <FigureFoot
+          source={sources}
+          note={`자리 = (회원국 수 − 한국 순위) ÷ (회원국 수 − 1). 지표마다 값이 있는 회원국 수가 달라(${Math.min(...all.map((d) => d.n))}~${N}개국) 순위 대신 자리로 나란히 놓았습니다.`}
+          table={{ headers: ["지표", "한국", "한국 연도", "OECD 평균", "순위"], rows: ordered.map((d) => [d.label, fmtVal(d, d.kor), String(d.year), fmtVal(d, d.mean), rankInfo(d).text]) }}
+        />
+      </figure>
+      <div class="grid grid-2" style="margin-top:16px">
+        <div class="card">
+          <h3 class="card-title">맨 앞 세 자리</h3>
+          <p class="card-sub">값이 높은 순으로 1~3위</p>
+          <ul class="edge-list">
+            {top3.map((d) => <li><a href={`#oecd-${d.key}`}>{d.label}</a> <span class="edge-r">{d.rank}위</span> <span class="muted">{fmtVal(d, d.kor)} · OECD 평균 {fmtVal(d, d.mean)}</span></li>)}
+          </ul>
+        </div>
+        <div class="card">
+          <h3 class="card-title">맨 뒤 세 자리</h3>
+          <p class="card-sub">값이 낮은 순으로 1~3위</p>
+          <ul class="edge-list">
+            {bottom3.map((d) => <li><a href={`#oecd-${d.key}`}>{d.label}</a> <span class="edge-r">낮은 순 {d.n - d.rank + 1}위</span> <span class="muted">{fmtVal(d, d.kor)} · OECD 평균 {fmtVal(d, d.mean)}</span></li>)}
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    {GROUPS.map((g) => (
+      <section class="section" id={g.id}>
+        <h2>{g.title}</h2>
+        <p class="section-desc">{g.desc}</p>
+        <OecdStrip keys={g.keys} title={`${g.title}: OECD 회원국 사이 한국`} sub="점 하나가 나라 하나. 점 위에 올리면 나라와 값" pageLinks history />
+      </section>
+    ))}
+
+    <section class="section" id="trend">
+      <h2>한국은 빨리 움직였습니다</h2>
+      <p class="section-desc">
+        지금의 자리는 오래전부터 그랬던 것이 아닙니다.{" "}
+        {movers.length > 0 && <>회원국 대부분이 값을 낸 첫해와 비교하면 {movers.slice(0, 4).map(({ d, c }) => `${shortLabel(d)}${josa(shortLabel(d))} ${c!.from}년 ${c!.rankFrom}위에서 ${c!.to}년 ${c!.rankTo}위로`).join(", ")} 바뀌었습니다(높은 순).</>}
+        {" "}한국·일본·미국과 OECD 평균의 추이를 지표별로 골라 볼 수 있습니다.
+      </p>
+      <ChartSwitch
+        views={trendKeys.map((k) => trendView(IND[k]))}
+        table={trendTable}
+        title="한국 · 일본 · 미국 · OECD 평균"
+        sub="굵은 선이 한국, 점선이 OECD 평균"
+        note={`OECD 평균은 그해 회원국 ${Math.round(INTL.meta.cover * 100)}% 이상이 값을 낸 해만, 값을 낸 나라의 단순 평균입니다. 나라 구성이 해마다 조금 달라 평균선이 흔들릴 수 있습니다. 표는 같은 기준의 해별 한국 순위.`}
+        source={sources}
+      />
+    </section>
+
+    <section class="section card method" id="method">
+      <h2>방법론</h2>
+      <h3>비교 대상</h3>
+      <p>OECD 회원국 {N}개국(2021년 코스타리카 가입 이후)만 비교합니다. 중국·대만처럼 회원국이 아닌 나라는 넣지 않았습니다. 고령화를 세계 모든 나라와 비교한 것은 <a href={`${base}world/`}>세계 속 한국의 인구</a>에 있습니다.</p>
+      <h3>어느 해의 값인가</h3>
+      <ul>
+        <li>지표마다 회원국 절반 이상이 값을 낸 가장 최근 해를 기준 연도로 잡고, 나라마다 기준 연도부터 {INTL.meta.stale}년 전까지 가장 최근 값을 씁니다. 그래서 같은 그림 안에서도 나라마다 연도가 다를 수 있습니다(표에 괄호로 표시).</li>
+        <li>순위는 값이 높은 순서로 1위부터 셉니다. 순위가 한가운데보다 아래면 낮은 순서로 바꿔 말합니다(예: {N}개국 중 높은 순 {N}위 = 가장 낮음).</li>
+        <li>OECD 평균은 값이 있는 회원국의 단순 평균입니다(인구 가중 아님). OECD가 발표하는 'OECD 평균'과 조금 다를 수 있습니다.</li>
+        <li>해마다 순위·평균은 회원국 {Math.round(INTL.meta.cover * 100)}% 이상이 값을 낸 해만 계산합니다.</li>
+      </ul>
+      <h3>지표 정의</h3>
+      <div class="table-wrap">
+        <table style="font-size:14px">
+          <thead><tr><th>지표</th><th>정의</th><th>출처</th><th class="num">기준 연도</th><th class="num">나라 수</th></tr></thead>
+          <tbody>{ordered.map((d) => <tr><td>{d.label}</td><td>{d.desc}</td><td class="small">{d.source}</td><td class="num">{d.refYear}</td><td class="num">{d.n}</td></tr>)}</tbody>
+        </table>
+      </div>
+      <h3>한계</h3>
+      <ul>
+        <li>나라마다 통계를 만드는 방식이 조금씩 다릅니다. 예를 들어 한국의 병상 수에는 요양병원 병상이 많이 들어 있고, 외래 진료 횟수는 나라마다 세는 범위가 다릅니다.</li>
+        <li>이 사이트의 다른 페이지 숫자(통계청·국토부 등 국내 원자료)와 정의가 달라 값이 다를 수 있습니다. 예: 합계출산율은 세계은행 값, 임금은 OECD의 전일제 환산 평균.</li>
+        <li>자영업자 비율·교사 1인당 학생 수 등 세계은행 값 일부는 ILO·UNESCO의 모형 추정치입니다.</li>
+        <li>순위가 높거나 낮다고 좋거나 나쁜 것은 아닙니다. 병상이 많은 것은 자원이 많다는 뜻이기도 하고, 입원이 길다는 뜻이기도 합니다.</li>
+      </ul>
+      <h3>데이터 출처</h3>
+      <ul>{INTL.meta.sources.map((s) => <li>{s}</li>)}</ul>
+      <p class="small muted">OECD·세계은행 API에서 월 2회 자동으로 다시 받습니다(마지막 갱신 {updated.updated}). 받지 못한 지표는 직전 값을 유지합니다{INTL.meta.stale_kept.length ? ` (이번에 유지: ${INTL.meta.stale_kept.map((k) => IND[k]?.label ?? k).join(", ")})` : ""}.</p>
+    </section>
+  </div>
+</Base>
+
+<style>
+  .gl { display: flex; flex-direction: column; gap: 2px; margin-top: 8px; }
+  .gl-group { font-size: 12px; font-weight: 700; color: var(--text-muted); margin: 10px 0 2px; letter-spacing: 0.02em; }
+  .gl-row { display: grid; grid-template-columns: minmax(130px, 1.1fr) 2fr minmax(120px, 0.9fr); gap: 12px; align-items: center; padding: 5px 4px; border-radius: 6px; color: var(--text-primary); text-decoration: none; }
+  .gl-row:hover { background: var(--surface-2); }
+  .gl-name { font-size: 14px; }
+  .gl-track { position: relative; height: 18px; }
+  .gl-track::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--grid); }
+  .gl-mid { position: absolute; left: 50%; top: 0; bottom: 0; border-left: 1.5px dashed var(--axis); }
+  .gl-bar { position: absolute; top: calc(50% - 2px); height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--series-1) 35%, transparent); }
+  .gl-dot { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: color-mix(in srgb, var(--series-1) 55%, var(--surface-1)); border: 2px solid var(--surface-1); }
+  .gl-edge .gl-dot { background: var(--series-1); width: 14px; height: 14px; margin: -7px 0 0 -7px; }
+  .gl-edge .gl-bar { background: color-mix(in srgb, var(--series-1) 60%, transparent); }
+  .gl-edge .gl-name { font-weight: 700; }
+  .gl-val { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .gl-rank { font-weight: 600; }
+  .gl-axis { display: grid; grid-template-columns: minmax(130px, 1.1fr) 2fr minmax(120px, 0.9fr); gap: 12px; font-size: 12px; color: var(--text-muted); margin-top: 6px; }
+  .gl-axis-track { display: flex; justify-content: space-between; }
+  .edge-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; font-size: 14px; }
+  .edge-r { font-weight: 700; margin-left: 4px; }
+  @media (max-width: 640px) {
+    .gl-row, .gl-axis { grid-template-columns: 1fr 1.2fr; }
+    .gl-val { grid-column: 1 / -1; font-size: 12px; margin-top: -4px; }
+  }
+</style>

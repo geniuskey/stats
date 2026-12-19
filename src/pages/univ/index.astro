@@ -1,5 +1,6 @@
 ---
 import Formula from "../../components/Formula.astro";
+import OecdSection from "../../components/OecdSection.astro";
 import { pageTitle, svcName } from "../../lib/nav";
 import Base from "../../layouts/Base.astro";
 import Chart from "../../components/Chart.astro";
@@ -237,6 +238,8 @@ const ratioNote = `입학 수요 = 18세 인구(전년 말) × 18세 1명당 입
         <p class="small muted" style="margin-top:10px">시도별 평균 절대오차. 전국 입학자가 줄었던 시기에는 "모든 지역이 같은 비율로 줄어든다"고 볼 때보다 오차가 작습니다. 18세 인구 자체는 이미 태어난 세대라 오차가 거의 없지만, 18세 1명당 입학자 비율은 위의 범위만큼 불확실합니다.</p>
       </div>
     </section>
+
+    <OecdSection page="univ" desc="대학 입학 자리가 비어 가는 지금, 젊은 층의 대학 졸업 비율은 OECD 회원국 사이에서 어느 수준인지 봤습니다." />
 
     <section class="section card method" id="method">
       <h2>방법론</h2>

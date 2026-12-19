@@ -1,5 +1,6 @@
 ---
 import { pageTitle, svcName } from "../../lib/nav";
+import OecdSection from "../../components/OecdSection.astro";
 import Base from "../../layouts/Base.astro";
 import me from "../../data/me.json";
 import korea from "../../data/korea.json";
@@ -160,6 +161,8 @@ const avg = {
 
       <div class="grid grid-2" id="me-cards" style="margin-top:16px"></div>
     </section>
+
+    <OecdSection page="me" desc="내가 한국 안에서 어디쯤인지 봤다면, 이번에는 한국이 OECD 안에서 어디쯤인지 봅니다. 불평등과 빈곤은 나라마다 같은 기준(가구원 수를 보정한 처분가능소득)으로 잰 값입니다." />
 
     <section class="section card method" id="method">
       <h2>어떻게 계산하나</h2>

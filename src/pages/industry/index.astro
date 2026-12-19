@@ -1,5 +1,6 @@
 ---
 import Formula from "../../components/Formula.astro";
+import OecdSection from "../../components/OecdSection.astro";
 import { pageTitle, svcName } from "../../lib/nav";
 import Base from "../../layouts/Base.astro";
 import Chart from "../../components/Chart.astro";
@@ -301,6 +302,8 @@ const simJson = JSON.stringify({
         성장: {S.classes["성장"].map(nameOf).join(", ")} / 쇠퇴: {S.classes["쇠퇴"].map(nameOf).join(", ")}
       </p>
     </section>
+
+    <OecdSection page="industry" desc="산업 구조(제조업·연구개발)와 일하는 시간을 OECD 회원국과 비교했습니다." />
 
     <section class="section card method" id="method">
       <h2>방법론</h2>

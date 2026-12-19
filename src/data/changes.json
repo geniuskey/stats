@@ -2,6 +2,27 @@
   "_comment": "수정 이력 장부. 사람이 이어 쓴다. 새 항목은 맨 위에. type: 정정(숫자·정의가 틀렸다가 고친 것) | 방법(계산 방법·가정·출처 변경) | 추가(새 지표·서비스). modules: nav.ts SERVICES의 slug, 지도는 map. commit: 짧은 해시. 확인하지 못한 영향 크기는 적지 않는다.",
   "entries": [
     {
+      "date": "2026-12-19",
+      "type": "추가",
+      "modules": [
+        "oecd",
+        "korea",
+        "births",
+        "wage",
+        "me",
+        "housing",
+        "retire",
+        "care",
+        "univ",
+        "school",
+        "industry",
+        "commerce"
+      ],
+      "title": "OECD 속 한국: 주제별 OECD 38개국 비교",
+      "body": "OECD·세계은행 자료로 20개 지표에서 한국이 OECD 회원국 사이 어디쯤인지(순위·평균 대비·순위 변화)를 보여 주는 페이지를 새로 만들고, 주제별 페이지마다 'OECD에서 보면' 구역을 넣었습니다.",
+      "commit": ""
+    },
+    {
       "date": "2026-11-23",
       "type": "정정",
       "modules": [

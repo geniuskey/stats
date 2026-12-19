@@ -1,5 +1,6 @@
 ---
 import Formula from "../../components/Formula.astro";
+import OecdSection from "../../components/OecdSection.astro";
 import { signed } from "../../lib/tex";
 import { pageTitle, svcName } from "../../lib/nav";
 import Base from "../../layouts/Base.astro";
@@ -232,6 +233,8 @@ const log = d.log as any[];
         </div>
       </section>
     )}
+
+    <OecdSection page="births" desc="올해 출생아가 늘든 줄든, 합계출산율 수준 자체를 OECD 회원국과 나란히 놓으면 이렇습니다." />
 
     <section class="section card method" id="method">
       <h2>방법론</h2>

@@ -1,5 +1,6 @@
 ---
 import Formula from "../../components/Formula.astro";
+import OecdSection from "../../components/OecdSection.astro";
 import { pageTitle, svcName } from "../../lib/nav";
 import Base from "../../layouts/Base.astro";
 import Chart from "../../components/Chart.astro";
@@ -435,6 +436,8 @@ const pctTxt = (v: number | null | undefined, d = 0) => (v == null ? "–" : `${
         }}
       />
     </section>
+
+    <OecdSection page="housing" desc="집값 부담의 다른 얼굴은 빚입니다. 가계부채를 처분가능소득과 견줘 OECD 회원국과 비교했습니다." />
 
     <section class="section card method" id="method">
       <h2>방법론</h2>

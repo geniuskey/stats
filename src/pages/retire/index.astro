@@ -1,5 +1,6 @@
 ---
 import Formula from "../../components/Formula.astro";
+import OecdSection from "../../components/OecdSection.astro";
 import { pageTitle, svcName } from "../../lib/nav";
 import Base from "../../layouts/Base.astro";
 import Chart from "../../components/Chart.astro";
@@ -361,6 +362,8 @@ const depAreaSpec = dep && {
         <ChartSwitch views={[{ label: "부양 비율", spec: depSpec, note: "20~64세 인구 ÷ 65세 이상 인구 (명). 음영: 출산율 저위~고위" }, { label: "고령 인구 구성", spec: depAreaSpec, note: "65세 이상 인구를 나이대로 나눠 쌓은 값 (중위)" }]} table={depTable} title="일하는 세대와 노인" sub="2050년까지는 이미 태어난 세대가 대부분이라 시나리오 차이가 작습니다" note="주민등록인구 기반 코호트 추계. 출산율 시나리오는 통계청 장래인구추계(2022년 기준) 저위·중위·고위." source={SRC.pop} derived={false} />
       </section>
     )}
+
+    <OecdSection page="retire" desc="연금으로 못 채우는 생활비는 다른 나라에서도 이만큼일까요? 노인 빈곤율·연금 소득대체율·실제 은퇴 나이·기대수명을 OECD 회원국과 비교했습니다." />
 
     <section class="section card method" id="method">
       <h2>방법론</h2>

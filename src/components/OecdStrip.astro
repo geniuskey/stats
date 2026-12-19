@@ -1,0 +1,202 @@
+---
+// OECD 회원국 사이 한국의 자리: 지표마다 한 줄, 나라마다 점 하나.
+// 회색 점 = 다른 회원국, 파랑 = 한국, 주황 = 일본, 점선 = OECD 단순 평균. 점 위에 올리면 나라와 값.
+import FigureFoot from "./FigureFoot.astro";
+import { figId } from "../lib/figid";
+import { IND, INTL, cname, fmtVal, rankInfo, rankChange, vsMean, intlTable, type Indicator } from "../lib/intl";
+
+interface Props {
+  keys: string[];
+  title?: string;
+  sub?: string;
+  h?: 2 | 3;
+  /** 지표마다 이 사이트의 해당 페이지로 가는 링크 (허브 페이지에서) */
+  pageLinks?: boolean;
+  /** 순위 변화 문구 (예: 2000년 18위 → 2025년 1위) */
+  history?: boolean;
+  /** 아래에 /oecd/ 허브 링크 */
+  hubLink?: boolean;
+  id?: string;
+}
+const { keys, title, sub, h = 3, pageLinks = false, history = false, hubLink = false, id } = Astro.props;
+const list = keys.map((k) => IND[k]).filter(Boolean) as Indicator[];
+const base = import.meta.env.BASE_URL;
+const H = h === 2 ? "h2" : "h3";
+const fid = figId(title, id);
+const PAGE_NAMES: Record<string, string> = {
+  korea: "인구 장기 전망", births: "출생아 나우캐스트", wage: "실질임금과 구매력", me: "소득·자산 분포 속 위치", housing: "주택구입 부담",
+  retire: "노후 소득과 은퇴 자금", care: "의료·돌봄 수급 전망", univ: "대학 충원 전망", school: "초등학교 학령인구 전망", industry: "산업별 인력 수급 전망", commerce: "상권 활력 지수",
+};
+
+// 점 배치: 값 → 0~100% 위치, 겹치면 위아래 줄로 비켜 놓는다 (점 지름 ≈ 가로 2%)
+const LEVELS = [0, -1, 1, -2, 2, -3, 3];
+const GAP = 2.1;
+const DY = 9;
+function layout(d: Indicator) {
+  const vals = Object.values(d.values).map((v) => v[0]);
+  const lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = (hi - lo) * 0.03 || 1;
+  const x = (v: number) => ((v - lo + pad) / (hi - lo + 2 * pad)) * 100;
+  const pts = Object.entries(d.values).map(([iso, [v, y]]) => ({ iso, v, y, x: x(v), lv: 0 }));
+  const placed: typeof pts = [];
+  // 한국·일본을 먼저 가운데 줄에 두고 나머지를 비켜 놓는다
+  const order = [...pts].sort((a, b) => (a.iso === "KOR" ? -1 : b.iso === "KOR" ? 1 : a.iso === "JPN" ? -1 : b.iso === "JPN" ? 1 : a.x - b.x));
+  for (const p of order) {
+    p.lv = LEVELS.find((lv) => !placed.some((q) => q.lv === lv && Math.abs(q.x - p.x) < GAP)) ?? 0;
+    placed.push(p);
+  }
+  return { pts, mean: x(d.mean), lo, hi };
+}
+const H_SVG = 90;
+const CY = 47;
+const rows = list.map((d) => ({ d, L: layout(d), r: rankInfo(d), ch: history ? rankChange(d) : null }));
+const anchor = (x: number) => (x < 12 ? "start" : x > 88 ? "end" : "middle");
+const table = intlTable(list);
+const sources = [...new Set(list.map((d) => d.source))];
+const years = [...new Set(list.map((d) => d.refYear))].sort();
+---
+<figure class="card oecd-strip" style="margin:0" id={fid}>
+  {title && <H class="card-title">{title}</H>}
+  {sub && <p class="card-sub">{sub}</p>}
+  <div class="os-legend" aria-hidden="true">
+    <span><i class="os-dot os-kor"></i>한국</span>
+    <span><i class="os-dot os-jpn"></i>일본</span>
+    <span><i class="os-dot"></i>다른 OECD 회원국</span>
+    <span><i class="os-mean"></i>OECD 평균</span>
+  </div>
+  <div class="os-rows" data-oecd-strip>
+    {rows.map(({ d, L, r, ch }) => {
+      const kor = L.pts.find((p) => p.iso === "KOR")!;
+      const jpn = L.pts.find((p) => p.iso === "JPN");
+      const korLabel = `한국 ${fmtVal(d, d.kor)}`;
+      const lowIso = d.min, highIso = d.max;
+      return (
+        <div class="os-row" id={pageLinks ? `oecd-${d.key}` : undefined}>
+          <div class="os-head">
+            <div class="os-label">
+              <strong>{d.label}</strong>
+              <span class="os-desc">{d.desc}</span>
+              {pageLinks && <a class="os-page" href={`${base}${d.pages[0]}/#oecd`}>{PAGE_NAMES[d.pages[0]] ?? d.pages[0]} →</a>}
+            </div>
+            <div class={`os-rank ${r.place <= 3 ? "os-rank-edge" : ""}`}>
+              <span class="os-rank-num">{r.place === 1 ? (r.side === "high" ? "가장 높음" : "가장 낮음") : `${r.side === "high" ? "높은" : "낮은"} 순 ${r.place}위`}</span>
+              <span class="os-rank-sub">OECD {d.n}개국 중</span>
+              <span class="os-rank-vs">{vsMean(d)}</span>
+            </div>
+          </div>
+          <svg class="os-svg" width="100%" height={H_SVG} data-cy={CY} role="img" aria-label={`${d.label}: 한국 ${fmtVal(d, d.kor)} (${d.year}년), ${r.text}, OECD 평균 ${fmtVal(d, d.mean)}`}
+            data-pts={JSON.stringify(L.pts.map((p) => [cname(p.iso), fmtVal(d, p.v), p.y, +p.x.toFixed(2), p.lv]))}>
+            <line x1="0" x2="100%" y1={CY} y2={CY} class="os-axis" />
+            <line x1={`${L.mean}%`} x2={`${L.mean}%`} y1={CY - 30} y2={CY + 30} class="os-mean-line" />
+            <text x={`${L.mean}%`} y={H_SVG - 2} text-anchor={anchor(L.mean)} class="os-mean-text">OECD 평균 {fmtVal(d, d.mean)}</text>
+            {L.pts.filter((p) => p.iso !== "KOR" && p.iso !== "JPN").map((p) => <circle cx={`${p.x}%`} cy={CY + p.lv * DY} r="4.5" class="os-c" />)}
+            {jpn && <circle cx={`${jpn.x}%`} cy={CY + jpn.lv * DY} r="5.5" class="os-c os-c-jpn" />}
+            <circle cx={`${kor.x}%`} cy={CY} r="7.5" class="os-c os-c-kor" />
+            <text x={`${kor.x}%`} y={13} text-anchor={anchor(kor.x)} class="os-kor-text">{korLabel}</text>
+          </svg>
+          <div class="os-ends">
+            <span>{cname(lowIso)} {fmtVal(d, d.values[lowIso][0])}</span>
+            {d.year !== d.refYear && <span class="os-vs">한국은 {d.year}년 값</span>}
+            <span>{cname(highIso)} {fmtVal(d, d.values[highIso][0])}</span>
+          </div>
+          {ch && ch.rankFrom !== ch.rankTo && (
+            <p class="os-hist">순위 변화: {ch.from}년 {ch.nFrom}개국 중 높은 순 {ch.rankFrom}위 → {ch.to}년 {ch.rankTo}위</p>
+          )}
+        </div>
+      );
+    })}
+  </div>
+  {hubLink && <p class="os-hub"><a href={`${base}oecd/`}>다른 분야도 OECD와 비교해 보기 →</a></p>}
+  <FigureFoot
+    source={sources}
+    table={table}
+    note={`나라마다 ${years.join("·")}년 또는 그 전 ${INTL.meta.stale}년 안의 가장 최근 값(괄호 안은 다른 해). 순위는 값이 높은 순서로 세고, 가운데보다 아래면 낮은 순서로 셉니다. 좋고 나쁨이 아니라 크기 순서입니다. OECD 평균은 값이 있는 회원국의 단순 평균.`}
+  />
+</figure>
+
+<script>
+  // 점 위에 올리면 가장 가까운 나라의 값 (점이 작아 마우스와 가장 가까운 점을 고른다)
+  for (const svg of document.querySelectorAll<SVGSVGElement>(".os-svg[data-pts]")) {
+    const pts = JSON.parse(svg.dataset.pts!) as [string, string, number, number, number][];
+    const cy = Number(svg.dataset.cy);
+    const host = svg.closest(".os-row") as HTMLElement;
+    const tt = document.createElement("div");
+    tt.className = "tooltip";
+    tt.setAttribute("role", "status");
+    host.appendChild(tt);
+    const ring = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    ring.setAttribute("r", "8");
+    ring.setAttribute("class", "os-ring");
+    ring.style.display = "none";
+    svg.appendChild(ring);
+    const hide = () => { tt.style.opacity = "0"; ring.style.display = "none"; };
+    svg.addEventListener("pointermove", (e) => {
+      const b = svg.getBoundingClientRect();
+      const mx = e.clientX - b.left, my = e.clientY - b.top;
+      let best: (typeof pts)[number] | null = null, bd = 22 * 22;
+      for (const p of pts) {
+        const dx = (p[3] / 100) * b.width - mx, dy = cy + p[4] * 9 - my;
+        const dd = dx * dx + dy * dy;
+        if (dd < bd) { bd = dd; best = p; }
+      }
+      if (!best) return hide();
+      const px = (best[3] / 100) * b.width, py = cy + best[4] * 9;
+      ring.setAttribute("cx", String(px));
+      ring.setAttribute("cy", String(py));
+      ring.style.display = "";
+      tt.replaceChildren();
+      const t = document.createElement("div");
+      t.className = "tt-title";
+      t.textContent = `${best[0]} · ${best[2]}년`;
+      const v = document.createElement("div");
+      v.className = "tt-val";
+      v.textContent = best[1];
+      tt.append(t, v);
+      const hb = host.getBoundingClientRect();
+      const x = b.left - hb.left + px, y = b.top - hb.top + py;
+      const w = tt.offsetWidth;
+      tt.style.left = Math.max(0, Math.min(hb.width - w, x + 14 + w > hb.width ? x - w - 14 : x + 14)) + "px";
+      tt.style.top = Math.max(0, y - 46) + "px";
+      tt.style.opacity = "1";
+    });
+    svg.addEventListener("pointerleave", hide);
+  }
+</script>
+
+<style>
+  .os-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--text-secondary); margin: 4px 0 6px; }
+  .os-legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .os-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--neutral-series); display: inline-block; }
+  .os-dot.os-kor { background: var(--series-1); width: 13px; height: 13px; }
+  .os-dot.os-jpn { background: var(--series-2); }
+  .os-mean { width: 0; height: 12px; border-left: 2px dashed var(--text-muted); display: inline-block; }
+  .os-rows { display: flex; flex-direction: column; }
+  .os-row { position: relative; padding: 14px 0 10px; border-top: 1px solid var(--grid); }
+  .os-row:first-child { border-top: 0; }
+  .os-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; }
+  .os-label { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .os-label strong { font-size: 16px; }
+  .os-desc { font-size: 13px; color: var(--text-muted); }
+  .os-page { font-size: 13px; margin-top: 2px; }
+  .os-rank { text-align: right; flex: none; display: flex; flex-direction: column; line-height: 1.15; }
+  .os-rank-num { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-primary); }
+  .os-rank-edge .os-rank-num { color: var(--accent-ink); }
+  .os-rank-sub { font-size: 12px; color: var(--text-muted); }
+  .os-rank-vs { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+  .os-svg { display: block; overflow: visible; margin-top: 2px; touch-action: pan-y; }
+  .os-axis { stroke: var(--grid); stroke-width: 1; }
+  .os-mean-line { stroke: var(--text-muted); stroke-width: 1.5; stroke-dasharray: 3 3; }
+  .os-mean-text { font-size: 12px; fill: var(--text-muted); }
+  .os-c { fill: var(--neutral-series); stroke: var(--surface-1); stroke-width: 1.5; opacity: 0.85; }
+  .os-c-jpn { fill: var(--series-2); opacity: 1; }
+  .os-c-kor { fill: var(--series-1); opacity: 1; stroke-width: 2; }
+  .os-kor-text { font-size: 13px; font-weight: 700; fill: var(--text-primary); }
+  :global(.os-ring) { fill: none; stroke: var(--text-primary); stroke-width: 1.5; pointer-events: none; }
+  .os-ends { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+  .os-vs { color: var(--text-secondary); text-align: center; }
+  .os-hist { font-size: 13px; color: var(--text-secondary); margin: 6px 0 0; }
+  .os-hub { margin: 10px 0 0; font-size: 14px; }
+  @media (max-width: 560px) {
+    .os-ends { font-size: 11px; }
+  }
+</style>

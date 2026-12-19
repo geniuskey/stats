@@ -15,6 +15,7 @@ import track from "../data/track.json";
 import move from "../data/move.json";
 import world from "../data/world.json";
 import { compact, int, pct, won } from "./format";
+import { INTL } from "./intl";
 import { quantile } from "./me";
 
 const k = (korea as any).headline;
@@ -35,7 +36,11 @@ const ts = (track as any).summary;
 const mv = (move as any).national;
 const wh = (world as any).headline;
 
+const oecdTop = INTL.indicators.filter((d) => d.rank === 1).length;
+const oecdBottom = INTL.indicators.filter((d) => d.rank === d.n).length;
+
 export const HEADLINES: Record<string, { num: string; label: string }> = {
+  oecd: { num: `${oecdTop}개 · ${oecdBottom}개`, label: `OECD ${INTL.meta.members}개국 중 한국이 가장 높은 지표 · 가장 낮은 지표 (${INTL.headline.n}개 중)` },
   me: { num: `${int(quantile(sal, 0.5))}만원`, label: `근로소득자 ${compact(sal.n)}명 연봉의 한가운데 (${sal.year}년)` },
   korea: { num: `${k.workPerOld2025} → ${k.workPerOld2050}명`, label: "고령자 1명을 받치는 20~64세 (2025→2050)" },
   dongne: { num: `${shrinkCount}/${dn.length}곳`, label: `2045년 인구가 줄어드는 시군구` },

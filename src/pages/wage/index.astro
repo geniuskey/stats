@@ -1,5 +1,6 @@
 ---
 import Formula from "../../components/Formula.astro";
+import OecdSection from "../../components/OecdSection.astro";
 import { pageTitle, svcName } from "../../lib/nav";
 import Base from "../../layouts/Base.astro";
 import Chart from "../../components/Chart.astro";
@@ -368,6 +369,8 @@ const simJson = JSON.stringify({
         <script type="application/json" id="wsim-data" set:html={simJson} />
       </div>
     </section>
+
+    <OecdSection page="wage" desc="실질 월급이 얼마나 늘었는지와 별개로, 임금 수준·노동시간·성별 임금격차를 OECD 회원국과 견줬습니다. 임금은 나라마다 물가가 달라 구매력(PPP)으로 환산한 달러입니다." />
 
     <section class="section card method" id="method">
       <h2>방법론</h2>

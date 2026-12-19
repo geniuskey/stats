@@ -1,5 +1,6 @@
 ---
 import Formula from "../../components/Formula.astro";
+import OecdSection from "../../components/OecdSection.astro";
 import { pageTitle, svcName } from "../../lib/nav";
 import Base from "../../layouts/Base.astro";
 import Chart from "../../components/Chart.astro";
@@ -264,6 +265,8 @@ const mapMetrics = [
         </table>
       </div>
     </section>
+
+    <OecdSection page="school" desc="학생이 줄면 교사 1명이 맡는 학생도 줄어듭니다. 지금 수준을 OECD 회원국과 비교했습니다." />
 
     <section class="section card method" id="method">
       <h2>방법론</h2>

@@ -1,5 +1,6 @@
 ---
 import Formula from "../../components/Formula.astro";
+import OecdSection from "../../components/OecdSection.astro";
 import { pageTitle, svcName } from "../../lib/nav";
 import Base from "../../layouts/Base.astro";
 import Chart from "../../components/Chart.astro";
@@ -260,6 +261,8 @@ const simJson = JSON.stringify({ p: d.sim, base: Object.fromEntries(yrs.filter((
       <p class="small muted" style="margin-top:12px">모형: 성별 1세 코호트 변화율(최근 3년, 사망+이동 포함) × 출생(20~44세 여성 × 아동비 × 출산율 비율). 이민자는 20대 후반 중심 연령 분포로 남녀 반반 가정. 내국인 주민등록 기준이며 장기 이민의 귀화·출산 효과는 단순화했습니다.</p>
       <script type="application/json" id="sim-data" set:html={simJson} />
     </section>
+
+    <OecdSection page="korea" desc="2050년 전망이 출발하는 지금, 한국의 출산율·고령화·수명은 OECD 회원국 사이에서 어디쯤일까요? 다른 나라와의 고령화 시차는 '세계 속 한국의 인구'에서 자세히 봅니다." />
 
     <section class="section card method" id="method">
       <h2>방법론</h2>

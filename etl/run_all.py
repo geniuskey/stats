@@ -140,6 +140,13 @@ def world():
 
 
 @module
+def intl():
+    """OECD·세계은행 국제 비교. 공개 API라 CI에서도 받고, 지표 하나를 못 받으면 직전 값을 유지."""
+    import build_intl
+    write("intl", build_intl.build())
+
+
+@module
 def track():
     """예측 성적표: 다른 모듈의 백테스트·기록을 모으므로 마지막에 실행."""
     import build_track

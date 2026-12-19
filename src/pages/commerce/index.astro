@@ -1,5 +1,6 @@
 ---
 import Formula from "../../components/Formula.astro";
+import OecdSection from "../../components/OecdSection.astro";
 import { pageTitle, svcName } from "../../lib/nav";
 import Base from "../../layouts/Base.astro";
 import Chart from "../../components/Chart.astro";
@@ -313,6 +314,8 @@ const sidoMetrics = [
         </table>
       </div>
     </section>
+
+    <OecdSection page="commerce" desc="상권을 채우는 자영업자가 취업자 중 얼마나 되는지 OECD 회원국과 비교했습니다." />
 
     <section class="section card method" id="method">
       <h2>방법론</h2>
