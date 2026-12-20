@@ -1,7 +1,7 @@
 ---
 // 주제별 페이지 끝(방법론 앞)에 넣는 "OECD에서 보면" 구역. 지표는 intl.json의 pages로 고른다.
 import OecdStrip from "./OecdStrip.astro";
-import { forPage, mostExtreme, rankInfo, fmtVal, INTL, josa, shortLabel, type Indicator } from "../lib/intl";
+import { forPage, mostExtreme, rankInfo, fmtVal, INTL, josa, shortLabel, type AnyIndicator, type Indicator } from "../lib/intl";
 
 interface Props {
   page: string;
@@ -10,7 +10,10 @@ interface Props {
   keys?: string[];
 }
 const { page, desc, keys } = Astro.props;
-const list: Indicator[] = keys ? INTL.indicators.filter((d) => keys.includes(d.key)) : forPage(page);
+const all: AnyIndicator[] = keys ? INTL.indicators.filter((d) => keys.includes(d.key)) : forPage(page);
+// 제목·요약은 순위를 매기는 지표로만 (연간 노동시간처럼 추세만 보는 지표는 그림 안에서 따로)
+const list = all.filter((d): d is Indicator => !d.trendOnly);
+const trends = all.filter((d) => d.trendOnly);
 const top = mostExtreme(list);
 const r = top ? rankInfo(top) : null;
 const label = top ? shortLabel(top) : "";
@@ -22,6 +25,6 @@ const label = top ? shortLabel(top) : "";
       {desc ?? "이 페이지의 숫자가 다른 나라와 견주어 어느 수준인지, OECD 38개 회원국 사이에 한국을 놓아 봤습니다."}{" "}
       {label}: 한국 {fmtVal(top, top.kor)}({top.year}년), OECD 평균 {fmtVal(top, top.mean)}.
     </p>
-    <OecdStrip keys={[...list].sort((a, b) => rankInfo(a).place - rankInfo(b).place).map((d) => d.key)} title={`OECD 회원국 사이 한국의 자리`} sub="점 하나가 나라 하나. 점 위에 올리면 나라와 값" hubLink />
+    <OecdStrip keys={[...[...list].sort((a, b) => rankInfo(a).place - rankInfo(b).place), ...trends].map((d) => d.key)} title={`OECD 회원국 사이 한국의 자리`} sub="점 하나가 나라 하나. 점 위에 올리면 나라와 값" hubLink />
   </section>
 )}

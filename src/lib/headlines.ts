@@ -15,7 +15,7 @@ import track from "../data/track.json";
 import move from "../data/move.json";
 import world from "../data/world.json";
 import { compact, int, pct, won } from "./format";
-import { INTL } from "./intl";
+import { INTL, RANKED } from "./intl";
 import { quantile } from "./me";
 
 const k = (korea as any).headline;
@@ -36,8 +36,8 @@ const ts = (track as any).summary;
 const mv = (move as any).national;
 const wh = (world as any).headline;
 
-const oecdTop = INTL.indicators.filter((d) => d.rank === 1).length;
-const oecdBottom = INTL.indicators.filter((d) => d.rank === d.n).length;
+const oecdTop = RANKED.filter((d) => d.rank === 1).length;
+const oecdBottom = RANKED.filter((d) => d.rank === d.n).length;
 
 export const HEADLINES: Record<string, { num: string; label: string }> = {
   oecd: { num: `${oecdTop}개 · ${oecdBottom}개`, label: `OECD ${INTL.meta.members}개국 중 한국이 가장 높은 지표 · 가장 낮은 지표 (${INTL.headline.n}개 중)` },

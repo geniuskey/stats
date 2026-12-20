@@ -21,18 +21,58 @@ export interface Indicator {
   values: Record<string, [number, number]>;
   series: Record<string, Record<string, number>>;
   hist: Record<string, { rank: number; n: number; mean: number }>;
+  trendOnly?: undefined;
 }
+
+/** 나라 사이 같은 해 수준 비교가 맞지 않는 지표(연간 노동시간): 순위 없이 한국 추세만 */
+export interface TrendIndicator {
+  key: string;
+  label: string;
+  unit: string;
+  fmt: Indicator["fmt"];
+  pages: string[];
+  desc: string;
+  source: string;
+  trendOnly: true;
+  /** 순위를 매기지 않는 까닭 (출처의 안내) */
+  caveat: string;
+  kor: number;
+  year: number;
+  first: [number, number];
+  series: { KOR: Record<string, number> };
+}
+
+export type AnyIndicator = Indicator | TrendIndicator;
 
 export const INTL = data as unknown as {
   meta: { members: number; peers: string[]; cover: number; stale: number; stale_kept: string[]; sources: string[] };
   names: Record<string, string>;
-  headline: { n: number; top: string[]; bottom: string[] };
-  indicators: Indicator[];
+  headline: { n: number; trend: string[]; top: string[]; bottom: string[] };
+  indicators: AnyIndicator[];
 };
 
-export const IND: Record<string, Indicator> = Object.fromEntries(INTL.indicators.map((d) => [d.key, d]));
+/** 순위를 매기는 지표만 (순위·평균·한눈에 그림·맨 앞/맨 뒤는 이것만 쓴다) */
+export const RANKED: Indicator[] = INTL.indicators.filter((d): d is Indicator => !d.trendOnly);
+/** 한국 추세만 보는 지표 */
+export const TRENDS: TrendIndicator[] = INTL.indicators.filter((d): d is TrendIndicator => !!d.trendOnly);
+export const IND: Record<string, Indicator> = Object.fromEntries(RANKED.map((d) => [d.key, d]));
+export const TREND: Record<string, TrendIndicator> = Object.fromEntries(TRENDS.map((d) => [d.key, d]));
+export const ANY: Record<string, AnyIndicator> = Object.fromEntries(INTL.indicators.map((d) => [d.key, d]));
 export const cname = (iso: string) => INTL.names[iso] ?? iso;
 export const forPage = (slug: string) => INTL.indicators.filter((d) => d.pages.includes(slug));
+
+/** 추세 지표의 처음→마지막 변화 ("2008년 2,228시간 → 2025년 1,833시간, 395시간(18%) 줄어듦") */
+export function trendChange(d: TrendIndicator) {
+  const [y0, v0] = d.first;
+  const diff = d.kor - v0;
+  const rel = diff / v0;
+  const dir = diff < 0 ? "줄어듦" : "늘어남";
+  return {
+    from: y0, to: d.year, v0, v1: d.kor, diff, rel,
+    text: `${y0}년 ${fmtVal(d, v0)} → ${d.year}년 ${fmtVal(d, d.kor)}`,
+    delta: `${fmtVal(d, Math.abs(diff))}(${nf(0).format(Math.abs(rel) * 100)}%) ${dir}`,
+  };
+}
 
 const nf = (d: number) => new Intl.NumberFormat("ko-KR", { minimumFractionDigits: d, maximumFractionDigits: d });
 

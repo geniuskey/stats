@@ -1,9 +1,10 @@
 ---
 // OECD 회원국 사이 한국의 자리: 지표마다 한 줄, 나라마다 점 하나.
 // 회색 점 = 다른 회원국, 파랑 = 한국, 주황 = 일본, 점선 = OECD 단순 평균. 점 위에 올리면 나라와 값.
+// 순위를 매기지 않는 지표(trendOnly, 연간 노동시간)는 같은 자리에 한국의 추세선을 그리고 그 까닭을 적는다.
 import FigureFoot from "./FigureFoot.astro";
 import { figId } from "../lib/figid";
-import { IND, INTL, cname, fmtVal, rankInfo, rankChange, vsMean, intlTable, type Indicator } from "../lib/intl";
+import { ANY, INTL, cname, fmtVal, rankInfo, rankChange, vsMean, intlTable, trendChange, josa, type Indicator, type TrendIndicator } from "../lib/intl";
 
 interface Props {
   keys: string[];
@@ -19,7 +20,10 @@ interface Props {
   id?: string;
 }
 const { keys, title, sub, h = 3, pageLinks = false, history = false, hubLink = false, id } = Astro.props;
-const list = keys.map((k) => IND[k]).filter(Boolean) as Indicator[];
+const items = keys.map((k) => ANY[k]).filter(Boolean);
+// 순위 지표 먼저, 추세 지표는 뒤에
+const list = items.filter((d): d is Indicator => !d.trendOnly);
+const trends = items.filter((d): d is TrendIndicator => !!d.trendOnly);
 const base = import.meta.env.BASE_URL;
 const H = h === 2 ? "h2" : "h3";
 const fid = figId(title, id);
@@ -51,9 +55,22 @@ const H_SVG = 90;
 const CY = 47;
 const rows = list.map((d) => ({ d, L: layout(d), r: rankInfo(d), ch: history ? rankChange(d) : null }));
 const anchor = (x: number) => (x < 12 ? "start" : x > 88 ? "end" : "middle");
-const table = intlTable(list);
-const sources = [...new Set(list.map((d) => d.source))];
+const table = list.length ? intlTable(list) : undefined;
+const sources = [...new Set([...list, ...trends].map((d) => d.source))];
 const years = [...new Set(list.map((d) => d.refYear))].sort();
+
+// 추세선: 가로는 연도, 세로는 한국 값의 최소~최대 (0에서 시작하지 않음)
+const TY0 = 22, TY1 = 66; // 선이 오가는 세로 범위(px)
+function trendLayout(d: TrendIndicator) {
+  const s = Object.entries(d.series.KOR).map(([y, v]) => [Number(y), v] as [number, number]).sort((a, b) => a[0] - b[0]);
+  const x0 = s[0][0], x1 = s[s.length - 1][0];
+  const lo = Math.min(...s.map((p) => p[1])), hi = Math.max(...s.map((p) => p[1]));
+  const X = (y: number) => 3 + ((y - x0) / (x1 - x0 || 1)) * 94;
+  const Y = (v: number) => TY0 + (1 - (v - lo) / (hi - lo || 1)) * (TY1 - TY0);
+  const pts = s.map(([y, v]) => ({ y, v, x: X(y), py: Y(v) }));
+  return { pts, path: pts.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(2)},${p.py.toFixed(1)}`).join("") };
+}
+const trendRows = trends.map((d) => ({ d, T: trendLayout(d), c: trendChange(d) }));
 ---
 <figure class="card oecd-strip" style="margin:0" id={fid}>
   {title && <H class="card-title">{title}</H>}
@@ -105,12 +122,52 @@ const years = [...new Set(list.map((d) => d.refYear))].sort();
         </div>
       );
     })}
+    {trendRows.map(({ d, T, c }) => {
+      const a = T.pts[0], b = T.pts[T.pts.length - 1];
+      return (
+        <div class="os-row os-row-trend" id={pageLinks ? `oecd-${d.key}` : undefined}>
+          <div class="os-head">
+            <div class="os-label">
+              <strong>{d.label}</strong>
+              <span class="os-desc">{d.desc}</span>
+              {pageLinks && <a class="os-page" href={`${base}${d.pages[0]}/#oecd`}>{PAGE_NAMES[d.pages[0]] ?? d.pages[0]} →</a>}
+            </div>
+            <div class="os-rank">
+              <span class="os-rank-num">순위 없음</span>
+              <span class="os-rank-sub">한국의 추세만</span>
+              <span class="os-rank-vs">{c.from}년보다 {c.delta}</span>
+            </div>
+          </div>
+          <svg class="os-svg os-trend" width="100%" height={H_SVG} data-cy={CY} role="img"
+            aria-label={`${d.label}, 한국: ${c.text}, ${c.delta}. 나라끼리 수준 비교에 맞지 않는 자료라 순위를 매기지 않음`}
+            data-pts={JSON.stringify(T.pts.map((p) => ["한국", fmtVal(d, p.v), p.y, +p.x.toFixed(2), +((p.py - CY) / DY).toFixed(3)]))}>
+            <svg x="0" y="0" width="100%" height={H_SVG} viewBox={`0 0 100 ${H_SVG}`} preserveAspectRatio="none" overflow="visible">
+              <path d={T.path} class="os-trend-line" vector-effect="non-scaling-stroke" />
+            </svg>
+            <circle cx={`${a.x}%`} cy={a.py} r="4.5" class="os-c os-c-kor" />
+            <circle cx={`${b.x}%`} cy={b.py} r="6" class="os-c os-c-kor" />
+            <text x={`${a.x}%`} y={a.py - 10} text-anchor="start" class="os-kor-text">{fmtVal(d, a.v)}</text>
+            <text x={`${b.x}%`} y={b.py - 12} text-anchor="end" class="os-kor-text">한국 {fmtVal(d, b.v)}</text>
+            <text x={`${a.x}%`} y={H_SVG - 2} text-anchor="start" class="os-mean-text">{a.y}년</text>
+            <text x={`${b.x}%`} y={H_SVG - 2} text-anchor="end" class="os-mean-text">{b.y}년</text>
+          </svg>
+          <p class="os-caveat">{d.caveat}</p>
+          <details class="os-trend-data">
+            <summary>연도별 값</summary>
+            <p>{T.pts.map((p) => `${p.y}년 ${fmtVal(d, p.v)}`).join(" · ")}</p>
+          </details>
+        </div>
+      );
+    })}
   </div>
   {hubLink && <p class="os-hub"><a href={`${base}oecd/`}>다른 분야도 OECD와 비교해 보기 →</a></p>}
   <FigureFoot
     source={sources}
     table={table}
-    note={`나라마다 ${years.join("·")}년 또는 그 전 ${INTL.meta.stale}년 안의 가장 최근 값(괄호 안은 다른 해). 순위는 값이 높은 순서로 세고, 가운데보다 아래면 낮은 순서로 셉니다. 좋고 나쁨이 아니라 크기 순서입니다. OECD 평균은 값이 있는 회원국의 단순 평균.`}
+    note={[
+      list.length ? `나라마다 ${years.join("·")}년 또는 그 전 ${INTL.meta.stale}년 안의 가장 최근 값(괄호 안은 다른 해). 순위는 값이 높은 순서로 세고, 가운데보다 아래면 낮은 순서로 셉니다. 좋고 나쁨이 아니라 크기 순서입니다. OECD 평균은 값이 있는 회원국의 단순 평균.` : "",
+      trends.length ? `${trends.map((d) => d.label).join("·")}${josa(trends[trends.length - 1].label)} 출처가 나라 사이 수준 비교에 맞지 않다고 밝혀 순위·평균 없이 한국의 추세만 그렸습니다(표에는 없음).` : "",
+    ].filter(Boolean).join(" ")}
   />
 </figure>
 
@@ -195,6 +252,11 @@ const years = [...new Set(list.map((d) => d.refYear))].sort();
   .os-ends { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text-muted); margin-top: 2px; }
   .os-vs { color: var(--text-secondary); text-align: center; }
   .os-hist { font-size: 13px; color: var(--text-secondary); margin: 6px 0 0; }
+  .os-trend-line { fill: none; stroke: var(--series-1); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+  .os-caveat { font-size: 13px; color: var(--text-secondary); margin: 6px 0 0; padding-left: 10px; border-left: 3px solid var(--grid); }
+  .os-trend-data { font-size: 12px; color: var(--text-muted); margin-top: 6px; }
+  .os-trend-data summary { cursor: pointer; }
+  .os-trend-data p { margin: 4px 0 0; font-variant-numeric: tabular-nums; }
   .os-hub { margin: 10px 0 0; font-size: 14px; }
   @media (max-width: 560px) {
     .os-ends { font-size: 11px; }

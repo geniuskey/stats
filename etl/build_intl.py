@@ -7,6 +7,8 @@
 계산
   - 나라마다 가장 최근 값(기준 연도에서 5년 안)을 고르고, 높은 순 순위·OECD 단순 평균·중앙값을 구한다.
   - 해마다 회원국 70% 이상이 값을 낸 해만 그해 순위와 평균을 계산해 한국 순위의 변화를 본다.
+  - trend=True인 지표(연간 노동시간)는 출처가 나라 사이 같은 해 수준 비교에 맞지 않다고 밝히므로
+    순위·평균·다른 나라 값을 만들지 않고 한국의 시계열만 남긴다.
 
 인증키가 필요 없는 공개 API라 CI에서도 받는다. 지표 하나를 받지 못하면 직전 intl.json의
 그 지표를 그대로 쓴다(사이트가 빈칸이 되지 않게).
@@ -58,6 +60,7 @@ SRC_WB = "세계은행 World Development Indicators"
 # scale: 원자료에 곱할 값 (퍼센트는 0.01을 곱해 비율로 저장 → 화면에서 % 표기)
 # fmt: pct | pct1 | dec1 | dec2 | int | man (화면 표기), unit: 숫자 뒤에 붙는 말
 # pages: 이 지표를 보여 줄 사이트 페이지 (첫 번째가 대표)
+# trend: True면 순위 없이 한국 추세만 (caveat에 그 까닭을 적는다)
 INDICATORS = [
     # 인구
     dict(key="tfr", label="합계출산율", unit="명", fmt="dec2", pages=["korea", "births"],
@@ -77,7 +80,10 @@ INDICATORS = [
     dict(key="hours", label="연간 노동시간", unit="시간", fmt="int", pages=["wage", "industry"],
          desc="취업자 1인당 연간 실제 노동시간",
          src=("oecd", "OECD.ELS.SAE,DSD_HW@DF_AVG_ANN_HRS_WKD,", "all", {"WORKER_STATUS": "_T"}),
-         srcName=f"{SRC_OECD}: Average annual hours actually worked per worker"),
+         srcName=f"{SRC_OECD}: Average annual hours actually worked per worker",
+         trend=True,
+         caveat="OECD는 이 자료가 나라마다 원자료와 계산 방식이 달라 같은 해의 수준을 나라끼리 견주기에는 맞지 않고, "
+                "한 나라의 시간에 따른 변화를 보는 데 쓰라고 밝힙니다. 그래서 순위를 매기지 않고 한국의 추세만 봅니다."),
     dict(key="gwg", label="성별 임금격차", fmt="pct1", scale=0.01, pages=["wage"],
          desc="전일제 남성 중위임금 대비 남녀 중위임금 차이",
          src=("oecd", "OECD.ELS.SAE,DSD_EARNINGS@GENDER_WAGE_GAP,", "all", {"AGGREGATION_OPERATION": "MEDIAN"}),
@@ -221,6 +227,8 @@ def build_one(ind: dict) -> dict:
     series = {iso: {y: v * scale for y, v in sorted(s.items())} for iso, s in raw.items() if s}
     if "KOR" not in series:
         raise RuntimeError(f"{ind['key']}: 한국 값 없음")
+    if ind.get("trend"):
+        return build_trend(ind, series["KOR"])
 
     # 기준 연도: 회원국 절반 이상이 값을 낸 가장 최근 해
     years = sorted({y for s in series.values() for y in s})
@@ -255,6 +263,21 @@ def build_one(ind: dict) -> dict:
     }
 
 
+def build_trend(ind: dict, s: dict[int, float]) -> dict:
+    """나라 사이 수준 비교가 맞지 않는 지표: 한국 시계열과 처음·마지막 값만."""
+    ys = sorted(s)
+    if len(ys) < 5:
+        raise RuntimeError(f"{ind['key']}: 한국 시계열이 너무 짧음")
+    return {
+        "key": ind["key"], "label": ind["label"], "unit": ind.get("unit", ""), "fmt": ind["fmt"],
+        "pages": ind["pages"], "desc": ind["desc"], "source": ind["srcName"],
+        "trendOnly": True, "caveat": ind["caveat"],
+        "kor": round(s[ys[-1]], 6), "year": ys[-1],
+        "first": [ys[0], round(s[ys[0]], 6)],
+        "series": {"KOR": {str(y): round(s[y], 6) for y in ys}},
+    }
+
+
 def build():
     prev = {}
     if OUT.exists():
@@ -276,12 +299,18 @@ def build():
             print(f"  ! {ind['key']}: 받지 못해 직전 값 유지 ({e})")
             failed.append(ind["key"])
             d = prev[ind["key"]]
+        if bool(d.get("trendOnly")) != bool(ind.get("trend")):  # 직전 값이 다른 형식이면 쓰지 않는다
+            raise RuntimeError(f"{ind['key']}: 직전 값의 형식(순위/추세)이 지금 설정과 다름")
         inds.append(d)
-        print(f"  {d['key']:<11} 한국 {d['kor']:>10.4g} ({d['year']}) · {d['n']}개국 중 높은 순 {d['rank']}위 · 평균 {d['mean']:.4g}")
+        if d.get("trendOnly"):
+            print(f"  {d['key']:<11} 한국 {d['kor']:>10.4g} ({d['year']}) · 순위 없음, {d['first'][0]}년 {d['first'][1]:.4g}부터 추세만")
+        else:
+            print(f"  {d['key']:<11} 한국 {d['kor']:>10.4g} ({d['year']}) · {d['n']}개국 중 높은 순 {d['rank']}위 · 평균 {d['mean']:.4g}")
 
-    # 한국이 맨 위(1~3위) 또는 맨 아래(뒤에서 1~3위)인 지표
-    top = sorted([d for d in inds if d["rank"] <= 3], key=lambda d: d["rank"])
-    bottom = sorted([d for d in inds if d["n"] - d["rank"] < 3], key=lambda d: d["n"] - d["rank"])
+    # 한국이 맨 위(1~3위) 또는 맨 아래(뒤에서 1~3위)인 지표 (추세만 보는 지표는 뺀다)
+    ranked = [d for d in inds if not d.get("trendOnly")]
+    top = sorted([d for d in ranked if d["rank"] <= 3], key=lambda d: d["rank"])
+    bottom = sorted([d for d in ranked if d["n"] - d["rank"] < 3], key=lambda d: d["n"] - d["rank"])
     return {
         "meta": {
             "members": len(MEMBERS),
@@ -296,7 +325,8 @@ def build():
         },
         "names": MEMBERS,
         "headline": {
-            "n": len(inds),
+            "n": len(ranked),
+            "trend": [d["key"] for d in inds if d.get("trendOnly")],
             "top": [d["key"] for d in top],
             "bottom": [d["key"] for d in bottom],
         },
