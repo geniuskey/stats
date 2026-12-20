@@ -7,7 +7,7 @@
      - 출생 나우캐스트: 1995년 이후 해마다 'M월까지만 알았다면' (births.json)
      - 내년 출생아: 혼인 시차 모형의 1년 앞 예측 (births.json)
      - 대학 지역 배분: 전국 입학자가 줄던 시기의 시도별 배분 (univ.json)
-     - 참고: 통계청 장래인구추계(2022년 기준, 보관본) 출생아 vs 실제
+     - 참고: 통계청 장래인구추계(2022년 기준, 보관본) 출생아 vs 같은 기간(그해 7월~이듬해 6월) 실제
   2. 실시간 장부(ledger): ETL을 돌릴 때마다 '아직 오지 않은 해'의 예측을 적어 두고,
      실측이 나오면 자동으로 채점한다. 사후에 고칠 수 없게 git 이력에 남는다.
 """
@@ -87,14 +87,20 @@ def pop_backtest(popr):
     return {"base": BT_BASE, "end": end, "groups": {g: summ(d) for g, d in errs.items()}, "naive": summ(naive), "worst": worst[:10]}
 
 
-def official_births(korea):
+def official_births(korea, births):
+    """공식 추계(2022년 기준)의 y년 출생아는 y년 7월 1일 ~ y+1년 6월 30일 기준이라
+    같은 기간 월별 실제 합계와 비교한다. 달력 연도 실제·오차(actualCal·errMidCal)는 참고로 남긴다."""
     b = korea["births"]
     act, off = b["actual"], b["official2022"]
     rows = []
     for y in sorted(act, key=int):
         if int(y) >= 2023 and y in off.get("mid", {}):
-            rows.append({"year": int(y), "actual": act[y], "low": off["low"].get(y), "mid": off["mid"][y], "high": off["high"].get(y),
-                         "errMid": round(off["mid"][y] / act[y] - 1, 4)})
+            mid = off["mid"][y]
+            jun = P.mid_year_births(births, int(y))
+            rows.append({"year": int(y), "period": f"{y}.7~{int(y) + 1}.6",
+                         "actual": jun, "errMid": round(mid / jun - 1, 4) if jun else None,
+                         "low": off["low"].get(y), "mid": mid, "high": off["high"].get(y),
+                         "actualCal": act[y], "errMidCal": round(mid / act[y] - 1, 4)})
     return rows
 
 
@@ -211,7 +217,7 @@ def build(popr):
         "cards": cards,
         "births": {k: births["backtest"][k] for k in ("byMonth", "pseudo", "lag", "lagMae", "naiveMae")} if births else None,
         "univ": univ["backtest"]["regional"] if univ else None,
-        "official": official_births(korea) if korea else None,
+        "official": official_births(korea, births) if korea else None,
         "ledger": ledger,
     }
     return result

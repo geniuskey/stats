@@ -107,6 +107,14 @@ def add_sido_totals(series: dict[int, dict[str, list[float]]], units: list[str])
 
 # ---------------------------------------------------------------- 출산 시나리오
 
+def mid_year_births(births_json, y):
+    """y년 7월 ~ y+1년 6월 출생아 합계. 통계청 장래인구추계의 'y년 출생아'가 이 기간이다.
+    births_json은 src/data/births.json. 12개월이 다 없으면 None."""
+    mb = (births_json or {}).get("monthly", {}).get("births", {})
+    months = (mb.get(str(y)) or [None] * 12)[6:] + (mb.get(str(y + 1)) or [None] * 12)[:6]
+    return sum(months) if len(months) == 12 and None not in months else None
+
+
 def check_official_base():
     prd = kosis._get("statisticsData.do", {"method": "getMeta", "type": "PRD", "orgId": "101", "tblId": "DT_1BPA004"})
     start, end = int(prd[0]["STRT_PRD_DE"]), int(prd[0]["END_PRD_DE"])

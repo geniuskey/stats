@@ -95,6 +95,13 @@ def retire():
 
 
 @module
+def births():
+    """korea·track이 월별 출생(7월~이듬해 6월 합계)을 읽으므로 korea보다 먼저."""
+    import build_births
+    write("births", build_births.build())
+
+
+@module
 def korea():
     import build_korea
     write("korea", build_korea.build(population()))
@@ -110,12 +117,6 @@ def dongne():
 def me():
     import build_me
     write("me", build_me.build())
-
-
-@module
-def births():
-    import build_births
-    write("births", build_births.build())
 
 
 @module

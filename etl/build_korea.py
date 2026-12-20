@@ -155,8 +155,15 @@ def build(popr):
     }
     # 실제 출생이 직전 추계(2022년 기준)의 어느 시나리오에 가까운가 (최근 연도).
     # 새 추계는 기준연도부터 시작해 실측과 겹치는 해가 없으므로 직전 추계로 채점한다.
+    # 추계의 y년 출생아는 y년 7월 ~ y+1년 6월이라 같은 기간의 월별 실제 합계와 비교한다
+    # (births 모듈이 먼저 돌아 src/data/births.json이 최신). 12개월이 다 나온 가장 최근 해를 쓴다.
     ly = max(b_act)
-    gaps = {s: b_act[ly] / old[s][ly] - 1 for s in old if ly in old[s]}
+    bj = json.loads((P.ROOT / "src/data/births.json").read_text())
+    vy = max((y for y in old["mid"] if P.mid_year_births(bj, y)), default=None)
+    if vy is None:
+        raise RuntimeError("births.json에 직전 추계와 겹치는 7월~이듬해 6월 출생아가 없음")
+    v_act = P.mid_year_births(bj, vy)
+    gaps = {s: v_act / old[s][vy] - 1 for s in old if vy in old[s]}
     pk = max((y for y in fert_births["mid"] if y <= 2050), key=lambda y: fert_births["mid"][y])
 
     # 시도
@@ -216,7 +223,8 @@ def build(popr):
             "birthsLatestYear": ly,
             "birthsLatest": round(b_act[ly]),
             "tfrLatest": tfr.get(ly),
-            "birthsVsScenario": {s: round(v, 4) for s, v in gaps.items()},  # 직전(2022년 기준) 추계 대비
+            "birthsVsScenario": {s: round(v, 4) for s, v in gaps.items()},  # 직전(2022년 기준) 추계 대비, 같은 기간
+            "birthsVsYear": vy, "birthsVsActual": v_act,  # 비교 기간: vy년 7월 ~ vy+1년 6월
             "birthsPeakMid": {"year": pk, "births": round(fert_births["mid"][pk])},  # 새 추계 중위의 2050년까지 최대
         },
         "village": {  # 100명 마을
