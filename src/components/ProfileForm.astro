@@ -1,0 +1,80 @@
+---
+// 페이지 안에 놓는 내 정보 입력 (상단 '내 정보'와 같은 값, 이 브라우저에만 저장)
+interface Props { full?: boolean; id?: string; submit?: string }
+const { full = false, id = "pf", submit = "보기" } = Astro.props;
+---
+<form class={`pf ${full ? "pf-full" : ""}`} data-profile-form autocomplete="off" novalidate>
+  <div class="pf-f pf-region">
+    <label for={`${id}-region`}>사는 곳</label>
+    <div class="born-combo">
+      <input id={`${id}-region`} data-f="region" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls={`${id}-region-list`} placeholder="시·군·구 이름 (예: 수원)" autocomplete="off" />
+      <ul id={`${id}-region-list`} data-f="region-list" class="born-combo-list" role="listbox" aria-label="사는 곳 후보" hidden></ul>
+    </div>
+  </div>
+  <div class="pf-f">
+    <label for={`${id}-born`}>출생연도</label>
+    <input id={`${id}-born`} data-f="born" type="number" inputmode="numeric" min="1920" max={String(new Date().getFullYear())} step="1" placeholder="예: 1990" />
+  </div>
+  {full && (
+    <div class="pf-f">
+      <label for={`${id}-kids`}>아이 출생연도</label>
+      <input id={`${id}-kids`} data-f="kids" type="text" inputmode="numeric" placeholder="예: 2018, 2021" />
+    </div>
+  )}
+  {full && (
+    <div class="pf-f">
+      <span class="pf-l" id={`${id}-sexl`}>성별</span>
+      <div class="seg" data-f="sex" role="group" aria-labelledby={`${id}-sexl`}>
+        <button type="button" data-v="male" aria-pressed="false">남자</button>
+        <button type="button" data-v="female" aria-pressed="false">여자</button>
+      </div>
+    </div>
+  )}
+  <button type="submit" class="btn btn-primary">{submit}</button>
+</form>
+<script>
+  import { regionCombo, loadRegions } from "../lib/regionCombo";
+  import { getProfile, setProfile, onProfile, BORN_MIN, bornMax, type Sex } from "../lib/profile";
+  document.querySelectorAll<HTMLFormElement>("[data-profile-form]").forEach((form) => {
+    const q = <T extends HTMLElement>(f: string) => form.querySelector<T>(`[data-f="${f}"]`);
+    const born = q<HTMLInputElement>("born")!, kids = q<HTMLInputElement>("kids"), sexSeg = q<HTMLElement>("sex");
+    const combo = regionCombo(q<HTMLInputElement>("region")!, q<HTMLElement>("region-list")!);
+    let sex: Sex | null = null;
+    const paint = () => sexSeg?.querySelectorAll<HTMLButtonElement>("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === sex)));
+    sexSeg?.querySelectorAll<HTMLButtonElement>("button").forEach((b) => b.addEventListener("click", () => { sex = sex === b.dataset.v ? null : (b.dataset.v as Sex); paint(); }));
+    onProfile((p) => {
+      combo.set(p.region ?? null);
+      born.value = p.born?.toString() ?? "";
+      if (kids) kids.value = (p.kids ?? []).join(", ");
+      sex = p.sex ?? null;
+      paint();
+    });
+    born.addEventListener("input", () => born.setCustomValidity(""));
+    kids?.addEventListener("input", () => kids.setCustomValidity(""));
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      await loadRegions();
+      const raw = born.value.trim(), y = Number(raw);
+      if (raw && (!Number.isInteger(y) || y < BORN_MIN || y > bornMax())) {
+        born.setCustomValidity(`${BORN_MIN}~${bornMax()} 사이의 연도를 넣어 주세요`);
+        born.reportValidity();
+        return;
+      }
+      const region = combo.resolve();
+      if (region === undefined) return;
+      const patch: Parameters<typeof setProfile>[0] = { born: raw ? y : null, region };
+      if (kids) {
+        const ys = (kids.value.match(/\d+/g) ?? []).map(Number);
+        if (ys.some((k) => k < BORN_MIN || k > bornMax())) {
+          kids.setCustomValidity("네 자리 연도를 쉼표로 나눠 넣어 주세요 (예: 2018, 2021)");
+          kids.reportValidity();
+          return;
+        }
+        patch.kids = ys;
+      }
+      if (sexSeg) patch.sex = sex;
+      setProfile(patch);
+      window.dispatchEvent(new CustomEvent("profile:submit", { detail: getProfile() }));
+    });
+  });
+</script>

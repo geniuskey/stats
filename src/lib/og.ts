@@ -44,8 +44,11 @@ export function ogKey(pathname: string, base: string): string {
 
 export function allCards(): Card[] {
   const cards: Card[] = [
-    { key: "index", eyebrow: "숫자 너머", title: "공공 통계로 보는\n대한민국의 미래", label: "흩어진 공공 통계를 결합해 기존에 없던 지표와 추계를 만듭니다", chips: SERVICES.map((s) => s.short) },
+    { key: "index", eyebrow: "숫자 너머", title: "내 동네와 내 나이로 보는\n2045년", label: "시군구 229곳의 인구·집값·학교·이사·의료를 결합해 답합니다", chips: SERVICES.map((s) => s.short) },
     { key: "map", eyebrow: "숫자 너머", title: "지도로 보기", label: "229개 시군구의 인구·집값·이사 지표를 지도 위에서", chips: ["인구 전망", "집값 부담", "전세가율", "인구이동"] },
+    { key: "compare", eyebrow: "숫자 너머", title: "동네 비교", label: "두세 동네를 나란히: 인구·이사·집값·학교·의료·일자리 16개 지표", chips: ["2045년 인구", "84㎡ 아파트 값", "초등학생", "요양 정원"] },
+    { key: "life", eyebrow: "숫자 너머", title: "내 인생 연표", label: "나와 아이, 동네와 나라에 다가올 일을 연도순으로", chips: ["아이 입학", "연금 받는 해", "우리 동네", "대한민국"] },
+    { key: "data", eyebrow: "숫자 너머", title: "데이터 내려받기", label: "시군구 229곳 통합 지표와 연도별 추계를 CSV로", chips: ["통합 지표 16개", "2015~2045 인구", "초등학생", "데이터 사전"] },
     { key: "methodology", eyebrow: "숫자 너머", title: "방법론과 한계", label: "데이터 수집 · 결합 · 추계 방법을 모두 공개합니다", chips: ["KOSIS OpenAPI", "코호트 변화율법", "Hamilton-Perry", "과거 검증"] },
     { key: "glossary", eyebrow: "숫자 너머", title: "용어 사전", label: "이 사이트의 지표가 무엇을 뜻하고 어떻게 계산되는지", chips: ["주택구입 부담률", "PIR", "코호트 변화율법", "나우캐스트"] },
     { key: "changes", eyebrow: "숫자 너머", title: "수정 이력", label: "고친 것, 바꾼 것을 모두 적어 둡니다", chips: ["정정", "방법 변경", "새 지표"] },
@@ -60,7 +63,7 @@ export function allCards(): Card[] {
     cards.push({
       key: `dongne/${r.id}`, eyebrow: svc("dongne").name, title: `${r.sido} ${r.name}`,
       num: pct(m.ch2045, 0, true), numColor: signColor(m.ch2045),
-      label: `${dn.meta.end}년 인구 추계 · ${int(m.pop2025)}명 → ${int(m.pop2045)}명 · 지속가능성 지수 ${m.index}`,
+      label: `${dn.meta.end}년까지 인구 변화 · ${int(m.pop2025)}명 → ${int(m.pop2045)}명 · 집값·학교·이사·의료까지 한 장에`,
     });
   }
   const sc = school as any;

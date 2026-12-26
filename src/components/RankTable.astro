@@ -1,0 +1,34 @@
+---
+// 전국 시군구 사이의 자리: 지표마다 값 · 순위 점 · 전국 중앙값. 순위는 '높은 순'이며 좋고 나쁨이 아니다.
+import { GROUPS, INDICATORS, show } from "../lib/indicators";
+import { median, rankOf, type Region } from "../lib/region";
+interface Props { R: Region }
+const { R } = Astro.props;
+const base = import.meta.env.BASE_URL;
+const ANCHOR: Record<string, string> = { people: "people", move: "move", home: "home", school: "school", care: "care", work: "work" };
+---
+<div class="rk" role="table" aria-label="지표별 전국 순위">
+  {GROUPS.map((g) => {
+    const list = INDICATORS.filter((d) => d.group === g.key);
+    return (
+      <div class="rk-g" role="rowgroup">
+        <h3 class="rk-gn"><a href={`#${ANCHOR[g.key]}`}>{g.name}</a></h3>
+        <div class="rk-rows">
+          {list.map((d) => {
+            const v = R.v[d.key], k = rankOf(d.key, v);
+            return (
+              <div class="rk-row" role="row">
+                <span class="rk-l" role="rowheader" title={d.def}>{d.label}</span>
+                <span class="rk-v" role="cell">{show(d.key, v)}</span>
+                <span class="rk-t" aria-hidden="true">{k && <i style={`left:${(k.pos * 100).toFixed(1)}%`}></i>}</span>
+                <span class="rk-r" role="cell">{k ? `${k.rank}위` : "–"}</span>
+                <span class="rk-m" role="cell"><span class="sr-only">전국 중간 </span>{show(d.key, median[d.key])}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  })}
+  <div class="rk-foot" aria-hidden="true"><span></span><span></span><span class="rk-ends"><span>낮음</span><span>높음</span></span><span>높은 순</span><span>전국 중간</span></div>
+</div>

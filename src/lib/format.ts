@@ -91,7 +91,7 @@ export function tick(v: number, f: Fmt = "int"): string {
   if (f === "won") return compact(v, 0);
   if (f === "dec1" || f === "dec2" || f === "x") return String(Math.round(v * 100) / 100);
   if (f === "eok") return v + "억";
-  if (f === "manwon") return compact(v * 1e4, 0);
+  if (f === "manwon") return compact(v * 1e4, 1);
   const a = Math.abs(v);
   if (a >= 1e4) return compact(v, a >= 1e5 ? 0 : 1);
   return nf0.format(v);

@@ -1,7 +1,7 @@
 ---
 import Base from "../../layouts/Base.astro";
 import PageMeta from "../../components/PageMeta.astro";
-import { SERVICES } from "../../lib/nav";
+import { SERVICES, PAGES } from "../../lib/nav";
 import data from "../../data/changes.json";
 
 const base = import.meta.env.BASE_URL;
@@ -14,7 +14,7 @@ const count = Object.fromEntries(TYPES.map((t) => [t, entries.filter((e) => e.ty
 const first = entries.map((e) => e.date).sort()[0];
 
 // 관련 페이지 이름: 서비스는 정식 이름, 그 밖의 페이지는 따로
-const PAGE_NAME: Record<string, string> = { ...Object.fromEntries(SERVICES.map((s) => [s.slug, s.name])), map: "지도로 보기" };
+const PAGE_NAME: Record<string, string> = { ...Object.fromEntries(SERVICES.map((s) => [s.slug, s.name])), ...Object.fromEntries(PAGES.map((p) => [p.slug, p.name])) };
 
 // 월별 묶음 (최신 달부터)
 const months = new Map<string, Entry[]>();

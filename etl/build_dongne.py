@@ -61,13 +61,24 @@ def z(vals):
     return [max(min((v - m) / sd, 3), -3) if v is not None else 0.0 for v in vals]
 
 
+def job_growth(employees, meta):
+    """전 산업 사업체 종사자의 연평균 증감률(%). 기간은 상권 모듈과 같다(코로나19 이후, growthPeriod)."""
+    a, b = meta["growthPeriod"]
+    e = {int(y): v for y, v in (employees or {}).items() if v}
+    if a not in e or b not in e:
+        return None
+    return round(((e[b] / e[a]) ** (1 / (b - a)) - 1) * 100, 2)
+
+
 def build(popr):
     total, female, proj, units, codes = popr["total"], popr["female"], popr["proj"], popr["units"], popr["codes"]
     off = official_sgg()
     cpath = ROOT / "src" / "data" / "commerce.json"
-    com = {}
+    com, com_meta = {}, {}
     if cpath.exists():
-        for r in json.loads(cpath.read_text())["regions"]:
+        cj = json.loads(cpath.read_text())
+        com_meta = cj["meta"]
+        for r in cj["regions"]:
             com[r["key"]] = r
 
     regions = []
@@ -140,7 +151,7 @@ def build(popr):
                 "official2042": round(o[2042]) if 2042 in o else None,
                 "ours2042": mid[2042]["total"],
                 "youngMig": met.get("youngMigrationRate"),
-                "empGrowth": met.get("workerGrowth"),
+                "empGrowth": job_growth(dn.get("employees"), com_meta),  # 상권(도소매·숙박음식) 종사자인 workerGrowth와 다르다
                 "vacancy": vac_last,
             },
         })
@@ -172,6 +183,7 @@ def build(popr):
             "baseYear": P.BASE_YEAR,
             "end": END,
             "weights": {f: w for f, w, _ in comps},
+            "empPeriod": com_meta.get("growthPeriod"),
             "sources": [
                 "행정안전부 주민등록인구 1세별 (KOSIS DT_1B04006)",
                 "통계청 장래인구추계 시군구 2022년 기준 (KOSIS DT_1BPB002E)",

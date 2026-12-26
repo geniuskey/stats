@@ -96,6 +96,7 @@ const avg = {
       <p class="privacy"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"></rect><path d="M8 11V7a4 4 0 0 1 8 0v4"></path></svg>
         입력값은 이 브라우저 안에서만 계산하고 서버로 보내지 않습니다. 바꾼 값은 상단 '내 정보'와 함께 이 브라우저에만 기억되어 다른 페이지도 내 기준으로 보여 주며, 설정 창의 '내 정보 모두 지우기'로 언제든 지울 수 있습니다.</p>
       <PageMeta basis={`연봉 ${S.year}년 귀속 · 가구 ${HH.year}년 조사(소득 ${HH.incomeYear}년) · 생명표 ${M.life.year}년 · 인구 ${popBase}년 말`} orgs={["국세청", "통계청", "한국은행", "금융감독원", "행정안전부"]} />
+      <p class="rp-more"><a href={`${import.meta.env.BASE_URL}life/`}>앞으로의 일을 연도순으로: 내 인생 연표</a></p>
     </section>
 
     <section class="card" id="me-form" aria-label="내 정보 입력">

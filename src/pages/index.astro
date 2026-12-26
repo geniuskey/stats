@@ -1,9 +1,12 @@
 ---
+// 홈: 내 동네·내 나이로 바로 답을 얻고(위), 주제마다 질문과 답을 한 줄로 훑고(가운데), 예측을 얼마나 믿을 수 있는지 본다(아래).
 import Base from "../layouts/Base.astro";
-import { SERVICES } from "../lib/nav";
+import KoreaMap from "../components/KoreaMap.astro";
+import Spark from "../components/Spark.astro";
+import ProfileForm from "../components/ProfileForm.astro";
+import { SERVICES, NAV_GROUPS } from "../lib/nav";
 import korea from "../data/korea.json";
 import school from "../data/school.json";
-import dongne from "../data/dongne.json";
 import wage from "../data/wage.json";
 import housing from "../data/housing.json";
 import industry from "../data/industry.json";
@@ -12,26 +15,22 @@ import retire from "../data/retire.json";
 import births from "../data/births.json";
 import univ from "../data/univ.json";
 import care from "../data/care.json";
-import { compact, pct, won } from "../lib/format";
 import move from "../data/move.json";
 import world from "../data/world.json";
-import { HEADLINES, shrinkCount } from "../lib/headlines";
+import me from "../data/me.json";
 import track from "../data/track.json";
+import changes from "../data/changes.json";
 import updated from "../data/updated.json";
-import KoreaMap from "../components/KoreaMap.astro";
-import Spark from "../components/Spark.astro";
+import { compact, int, pct, won } from "../lib/format";
+import { HEADLINES, shrinkCount } from "../lib/headlines";
+import { INTL } from "../lib/intl";
+import { quantile } from "../lib/me";
 import { dongneMetrics, dongneNames, dongneNotes, dongneLinks } from "../lib/dongneMap";
+import { REGIONS, median, N, END, type Region } from "../lib/region";
+import { show } from "../lib/indicators";
 
 const base = import.meta.env.BASE_URL;
-const k = (korea as any).headline;
-const sNat = (school as any).regions.find((r: any) => r.key === "00").summary;
-const dn = (dongne as any).regions;
-const shrink = shrinkCount;
-const w = (wage as any).headline;
 const seoul = (housing as any).regions.find((r: any) => r.id === "11");
-const ind = (industry as any).summary;
-const cm = (commerce as any).meta.classCounts;
-const rt = (retire as any).headline;
 
 // 카드별 미니 추세 (실측 실선 + 추계 점선)
 const E = (o: Record<string, any>, f?: (v: any) => number) => Object.entries(o).map(([y, v]) => [+y, f ? f(v) : (v as number)] as [number, number]).filter(([, v]) => v != null && isFinite(v));
@@ -57,76 +56,158 @@ const sparks: Record<string, { actual: [number, number][]; proj?: [number, numbe
   move: { actual: (move as any).monthly.months.map((ym: string, i: number) => [+ym.slice(0, 4) + (+ym.slice(4) - 1) / 12, (move as any).monthly.capNetYouth[i]]), color: "var(--series-4)", from: `${(move as any).meta.first.slice(0, 4)}.${(move as any).meta.first.slice(4)}`, to: "수도권 청년 순이동(월)" },
   retire: { actual: E(life.male).filter(([y]) => y >= 1990), proj: E(lifeF.male).filter(([y]) => y <= 2050), color: "var(--series-3)", from: "1990", to: "2050 65세 기대여명" },
 };
-const cards = HEADLINES;
-// 결합한 공공 통계표 수: 각 데이터의 출처 목록에 적힌 KOSIS 표 ID를 센다 (빌드 때 계산)
-const allData = import.meta.glob("../data/*.json", { eager: true }) as Record<string, any>;
-const tableIds = new Set<string>();
-for (const m of Object.values(allData)) for (const s of (m.default ?? m)?.meta?.sources ?? []) for (const id of String(s).match(/(DT|INH)_[A-Za-z0-9_]+/g) ?? []) tableIds.add(id);
+
+// ---- 질문과 답 (주제마다 한 줄)
+const K = (korea as any).headline, B = births as any, W = (wage as any).headline, U = (univ as any).headline, C = (care as any).headline, RT = (retire as any).headline, I = (industry as any).summary, MV = (move as any).national, WD = (world as any).headline;
+const sNat = schoolNat.summary, CM = (commerce as any).meta.classCounts, sal = (me as any).salary;
+const word = (v: number) => (v >= 0 ? "늘었습니다" : "줄었습니다");
+const QA: Record<string, string> = {
+  dongne: `시군구 ${N}곳 중 ${shrinkCount}곳은 ${END}년 인구가 지금보다 적습니다.`,
+  move: `최근 1년 동안 20~34세 ${compact(MV.capNetYouth)}명이 비수도권에서 수도권으로 옮겨 남았습니다.`,
+  school: `초등학생은 2035년까지 ${pct(-sNat.change2035)} 줄어 ${compact(sNat.y2035)}명이 됩니다.`,
+  care: `75세 이상이 두 배로 늘어 요양 정원이 ${END}년까지 ${compact(C.bedsGap2045)}명 더 필요합니다.`,
+  commerce: `${CM.oversupply}곳은 가게가 늘었는데 10년 뒤 손님은 20% 넘게 줄어듭니다.`,
+  me: `연봉의 한가운데는 ${int(quantile(sal, 0.5))}만원입니다. 내 숫자를 넣으면 위치가 나옵니다.`,
+  wage: `10년 동안 월급은 ${pct(W.nominalChange2015)} 올랐지만, 세금과 물가를 빼고 실제로 살 수 있는 양은 ${pct(W.netRealChange2015)} 늘었습니다.`,
+  housing: `서울 84㎡ 아파트를 절반 대출로 사면 월소득의 ${Math.round(seoul.current.burden)}%를 갚는 데 씁니다.`,
+  retire: `65세 남성은 적정 생활비를 쓰려면 연금 말고 ${won(RT.gap65Male)}이 더 필요합니다.`,
+  korea: `고령자 1명을 받치는 20~64세가 ${K.workPerOld2025}명에서 2050년 ${K.workPerOld2050}명이 됩니다.`,
+  births: `${B.meta.year}년에는 약 ${(B.headline.births / 1e4).toFixed(1)}만 명, 작년보다 ${pct(Math.abs(B.headline.change), 1)} ${word(B.headline.change)}. 합계출산율은 ${B.headline.tfr}명입니다.`,
+  univ: `2040년에는 대학 입학 자리 10개 중 ${Math.round((1 - U.fill2040) * 10)}개가 빕니다.`,
+  industry: `지금 일하는 사람 중 ${compact(I.retire10y * 1000)}명이 10년 안에 65세가 됩니다.`,
+  world: `고령화는 일본보다 ${Math.round(WD.lagJPN2025)}년 늦게 왔지만 ${WD.overtakeJPN}년에 앞지릅니다.`,
+  oecd: `순위를 매긴 ${INTL.headline.n}개 지표 중 ${HEADLINES.oecd.num.split(" · ")[0]}에서 38개국 중 가장 높습니다.`,
+};
+// 추세선 아래 설명: "2045 초등학생" → "초등학생, 2011~2045"
+const sparkLabel = (s: { from: string; to: string }) => { const m = s.to.match(/^(\d{4}) (.*)$/); return m ? `${m[2]}, ${s.from}~${m[1]}` : `${s.to}, ${s.from}~`; };
+const NUM: Record<string, string> = { oecd: `1위 ${HEADLINES.oecd.num.split(" · ")[0]}` };
+const GROUP_DESC: Record<string, string> = { "우리 동네": "사는 곳에 따라 답이 달라지는 질문", "내 삶": "월급, 집, 노후에 관한 질문", "대한민국": "나라 전체의 방향에 관한 질문" };
+const qGroups = NAV_GROUPS.slice(0, 3).map((g) => ({ title: g.title, items: g.slugs.map((s) => SERVICES.find((x) => x.slug === s)).filter((s): s is NonNullable<typeof s> => !!s && !!QA[s.slug]) }));
+
+// ---- 겹쳐 봐야 보이는 동네: 두 분야의 조건을 함께 만족하는 곳
+const has = (r: Region, ...k: string[]) => k.every((x) => r.v[x] != null);
+const cheap = (r: Region) => r.v.burden! <= median.burden;
+const cross = [
+  { t: "청년이 들어오는데 집값 부담은 낮은 곳", d: `20~34세가 순유입이고, 주택구입 부담률이 전국 중간(${median.burden.toFixed(1)}%) 이하. 지원금 발표로 전입이 몰린 기본소득 시범 군 17곳은 뺐습니다`, h: ["순이동/1천 명", "부담률"], a: "netYouth", b: "burden",
+    list: REGIONS.filter((r) => has(r, "netYouth", "burden") && !r.pilot && r.v.netYouth! > 0 && cheap(r)).sort((x, y) => y.v.netYouth! - x.v.netYouth!) },
+  { t: `${END}년까지 사람이 줄지 않는데 집값 부담은 낮은 곳`, d: "인구 추계(중위)가 지금 이상이고, 부담률이 전국 중간 이하", h: ["인구 변화", "부담률"], a: "ch2045", b: "burden",
+    list: REGIONS.filter((r) => has(r, "ch2045", "burden") && r.v.ch2045! >= 0 && cheap(r)).sort((x, y) => y.v.ch2045! - x.v.ch2045!) },
+  { t: "75세 이상이 크게 느는데 요양 자리는 적은 곳", d: `75세 이상이 ${END}년까지 2.5배 넘게 늘고, 75세 이상 100명당 정원이 전국 중간(${median.beds.toFixed(1)}명) 이하`, h: ["75세 이상", "정원/100명"], a: "old75x", b: "beds",
+    list: REGIONS.filter((r) => has(r, "old75x", "beds") && r.v.old75x! > 2.5 && r.v.beds! <= median.beds).sort((x, y) => y.v.old75x! - x.v.old75x!) },
+];
+
+// ---- 채점을 기다리는 예측: 장부에서 예측마다 가장 최근 것
 const T = (track as any).summary;
+const latest = new Map<string, any>();
+for (const e of (track as any).ledger as any[]) if (e.actual == null) { const p = latest.get(e.id); if (!p || e.made >= p.made) latest.set(e.id, e); }
+const pending = [...latest.values()].sort((a, b) => a.year - b.year);
+const lv = (e: any, v: number) => (e.digits ? v.toFixed(2) : int(Math.round(v / 100) * 100));
+const recent = [...(changes as any).entries].sort((a: any, b: any) => b.date.localeCompare(a.date)).slice(0, 3);
+const samples = ["41110", "11680", "26350", "44200", "36110"].map((id) => REGIONS.find((r) => r.id === id)!).filter(Boolean);
 ---
-<Base title="홈" description="통계청 KOSIS 공공 통계를 결합해 시군구 인구 추계, 학령인구와 학교 전망, 실질임금, 주택구입 부담, 상권 활력, 은퇴 자금까지 기존에 없던 지표와 2050년 미래를 계산합니다.">
+<Base title="홈" description={`시군구 229곳의 인구·집값·학교·이사·의료를 결합해, 내 동네와 내 나이로 ${END}년을 보여 드립니다. 통계청 KOSIS 등 공공 통계로 계산하고 과거 오차를 함께 공개합니다.`}>
   <div class="wrap">
     <section class="hero hero-split home-hero">
       <div>
-        <div class="eyebrow">결합 지표 · 시나리오 추계 · 과거 검증</div>
-        <h1>공공 통계를 결합해 만든 지표와 2050년까지의 추계</h1>
-        <p class="lede">
-          출생아 수만으로는 학교의 미래를, 집값만으로는 내 집 마련의 부담을 알 수 없습니다. 숫자 너머는 통계청 KOSIS 등 공공 통계표 {tableIds.size}종을 같은 지역과 시점 기준으로 맞춰{" "}
-          <strong>기존에 없던 지표</strong>를 만들고, 모든 추계를 <strong>시나리오 범위와 과거 검증 오차</strong>와 함께 공개합니다.
-        </p>
-        <p class="lede" style="font-size:16px">오른쪽 지도는 전국 229개 시군구의 인구가 {by}년부터 2045년까지 어떻게 바뀌는지 보여 줍니다(중위 추계, ▶를 누르면 재생). {shrink}곳이 줄어듭니다.</p>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:18px">
-          <a class="btn btn-primary" href={`${base}dongne/`}>우리 동네 찾기</a>
-          <a class="btn" href={`${base}me/`}>나는 어디쯤?</a>
-          <a class="btn" href={`${base}korea/#sim`}>출산율 시뮬레이터</a>
-        </div>
+        <h1>내 동네와 내 나이로 보는 {END}년</h1>
+        <p class="lede">흩어진 공공 통계를 시군구 {N}곳에 맞춰 결합했습니다. 사는 곳과 태어난 해를 넣으면 동네의 인구, 집값, 학교, 돌봄이 어떻게 바뀌는지 바로 답해 드립니다.</p>
+        <ProfileForm id="hm" />
+        <p class="small muted home-priv">입력값은 이 브라우저에만 저장됩니다. 먼저 둘러보기: {samples.map((r) => <a href={`${base}dongne/${r.id}/`}>{r.sido === "세종" ? "세종시" : r.name}</a>)}</p>
       </div>
       <div class="home-map">
-        <KoreaMap metrics={dongneMetrics({ keys: ["ch", "old"] }).map((m) => (m.frames ? { ...m, desc: undefined, frames: { ...m.frames, start: 0 } } : m))} names={dongneNames()} notes={dongneNotes()} links={dongneLinks(base)} rank={false} zoom={false} autoplay speed={520} compact h={2} title="시군구 인구, 2025 → 2045" sub="인구 변화율 · 65세 이상 비중 (중위 추계)" />
+        <KoreaMap metrics={dongneMetrics({ keys: ["ch", "old"] }).map((m) => (m.frames ? { ...m, desc: undefined } : m))} names={dongneNames()} notes={dongneNotes()} links={dongneLinks(base)} rank={false} zoom={false} speed={520} compact h={2} title={`${END}년, ${shrinkCount}곳의 인구가 줄어듭니다`} sub="시군구 인구 추계(중위). 누르면 동네 리포트로 갑니다" />
       </div>
     </section>
 
-    <h2 class="sr-only">신뢰 지표</h2>
-    <dl class="trust">
-      <div><dt>결합한 공공 통계표</dt><dd>{tableIds.size}<small>종</small></dd><p>KOSIS 표 ID를 그림마다 표기</p></div>
-      <div><dt>인구 추계 1년 후 오차</dt><dd>{(T.pop1y * 100).toFixed(1)}<small>%</small></dd><p>시군구 평균, <a href={`${base}track/`}>과거 검증</a></p></div>
-      <div><dt>출생아 나우캐스트 오차</dt><dd>{(T.births8m * 100).toFixed(1)}<small>%</small></dd><p>8월까지 자료로 추정한 연간 값</p></div>
-      <div><dt>자료 갱신</dt><dd class="trust-date">{updated.updated}</dd><p>월 2회 자동 수집·검증, <a href={`${base}methodology/`}>방법론</a></p></div>
-    </dl>
+    <section class="home-ans" id="home-ans" aria-live="polite" hidden></section>
 
-    <h2 class="sr-only">서비스</h2>
-    <section class="grid grid-2" style="margin-top:8px">
-      {SERVICES.map((s) => {
-        const sp = sparks[s.slug];
-        return (
-          <a class={`card svc reveal${s.slug === "me" ? " svc-wide" : ""}`} href={`${base}${s.slug}/`}>
-            <div class="combo">{s.combo.map((c) => <span class="badge">{c}</span>)}</div>
-            <h3>{s.name}</h3>
-            <p class="svc-q">{s.title}</p>
-            <p>{s.desc}</p>
-            <div class="svc-num">{cards[s.slug].num}</div>
-            <div class="svc-num-label">{cards[s.slug].label}</div>
-            {sp && <Spark actual={sp.actual} proj={sp.proj} color={sp.color} />}
-            {sp && <div class="svc-foot"><span>{sp.from}</span><span>{sp.to}{sp.proj ? " (점선 추계)" : ""}</span></div>}
-          </a>
-        );
-      })}
+    {qGroups.map((g) => (
+      <section class="section qa">
+        <div class="qa-h"><h2>{g.title}</h2><p>{GROUP_DESC[g.title]}</p></div>
+        <ul>
+          {g.items.map((s) => {
+            const sp = s.slug === "dongne" ? undefined : sparks[s.slug]; // 답이 시군구 수라 추세선 대신 숫자를 보여 준다
+            return (
+              <li><a href={`${base}${s.slug}/`}>
+                <div class="qa-t"><h3>{s.title}</h3><p>{QA[s.slug]}</p></div>
+                {sp ? <div class="qa-s"><Spark actual={sp.actual} proj={sp.proj} color={sp.color} h={44} /><span>{sparkLabel(sp)}</span></div> : <div class="qa-s qa-n">{NUM[s.slug] ?? HEADLINES[s.slug].num}</div>}
+              </a></li>
+            );
+          })}
+        </ul>
+      </section>
+    ))}
+
+    <section class="section" id="cross">
+      <h2>겹쳐 봐야 보이는 동네</h2>
+      <p class="section-desc">통계 하나로는 찾을 수 없는 곳입니다. 서로 다른 기관의 자료를 같은 시군구에 겹쳐 골랐습니다.</p>
+      <div class="grid grid-3 cross">
+        {cross.map((x) => (
+          <div>
+            <h3>{x.t}</h3>
+            <p class="small muted">{x.d}. 해당하는 곳은 {x.list.length}곳{x.list.length < 4 ? "뿐" : ""}입니다.</p>
+            <p class="cross-h" aria-hidden="true"><span></span><span>{x.h[0]}</span><span>{x.h[1]}</span></p>
+            <ol>
+              {x.list.slice(0, 6).map((r) => <li><a href={`${base}dongne/${r.id}/`}>{r.full}</a><span>{show(x.a, r.v[x.a])}</span><span>{show(x.b, r.v[x.b])}</span></li>)}
+            </ol>
+          </div>
+        ))}
+      </div>
+      <p class="rp-more"><a href={`${base}map/?m=find`}>내 예산과 조건으로 찾기</a><a href={`${base}compare/`}>두 동네 비교하기</a><a href={`${base}data/`}>{N}곳 전체 표 받기</a></p>
     </section>
 
-    <h2 class="sr-only">이렇게 만듭니다</h2>
-    <section class="section grid grid-3 how">
-      <div class="card reveal">
-        <h3 class="card-title">결합</h3>
-        <p class="small" style="margin:0">서로 다른 기관이 만든 통계를 같은 지역·같은 시점 기준으로 맞춰 묶습니다. 예: 주민등록 인구 × 학교 통계 × 출산율 시나리오.</p>
-      </div>
-      <div class="card reveal">
-        <h3 class="card-title">추계</h3>
-        <p class="small" style="margin:0">하나의 숫자 대신 저위·중위·고위 같은 시나리오 범위로 보여주고, 과거 데이터로 예측 정확도를 검증합니다.</p>
-      </div>
-      <div class="card reveal">
-        <h3 class="card-title">공개</h3>
-        <p class="small" style="margin:0">모든 데이터는 KOSIS OpenAPI에서 자동으로 수집하고, 계산 코드는 <a href="https://github.com/geniuskey/stats">GitHub</a>에 공개합니다.</p>
-      </div>
+    <section class="section" id="ledger">
+      <h2>이 예측들은 곧 채점됩니다</h2>
+      <p class="section-desc">예측을 먼저 적어 두고, 공식 통계가 나오면 맞았는지 그대로 공개합니다. 지난 자료로 검증했을 때 시군구 인구는 1년 뒤 평균 {pct(T.pop1y, 1)}, {T.popEndH}년 뒤 {pct(T.popEnd, 1)} 빗나갔고, 8월까지 자료로 추정한 그해 출생아는 {pct(T.births8m, 1)} 빗나갔습니다.</p>
+      <div class="table-wrap"><table class="lg">
+        <thead><tr><th>무엇을</th><th class="num">예측</th><th class="num">범위</th><th>적어 둔 날</th></tr></thead>
+        <tbody>{pending.map((e) => <tr><td>{e.label}</td><td class="num"><strong>{lv(e, e.pred)}</strong></td><td class="num">{e.lo != null && e.lo !== e.hi ? `${lv(e, e.lo)} ~ ${lv(e, e.hi)}` : "–"}</td><td>{e.made}</td></tr>)}</tbody>
+      </table></div>
+      <p class="rp-more"><a href={`${base}track/`}>예측 성적표 전체 보기</a><a href={`${base}methodology/`}>어떻게 계산하나</a></p>
+    </section>
+
+    <section class="section" id="news">
+      <h2>최근에 고친 것</h2>
+      <ul class="news">
+        {recent.map((e: any) => <li><time datetime={e.date}>{e.date}</time><span class="news-k">{e.type}</span><a href={`${base}changes/`}>{e.title}</a></li>)}
+      </ul>
+      <p class="small muted">자료는 매월 두 번 자동으로 새로 받아 검증합니다. 마지막 갱신 {updated.updated}.</p>
     </section>
   </div>
 </Base>
+
+<script>
+  import { onProfile, esc } from "../lib/profile";
+  import { fetchRegion } from "../lib/regionFetch";
+  import { show } from "../lib/indicators";
+  import { pct, int } from "../lib/format";
+  const host = document.getElementById("home-ans")!;
+  const base = import.meta.env.BASE_URL;
+  let seq = 0;
+  onProfile(async (p) => {
+    const my = ++seq;
+    const d = p.region ? await fetchRegion(p.region.id) : null;
+    if (my !== seq) return;
+    if (!d && !p.born) { host.hidden = true; return; }
+    host.hidden = false;
+    if (!d) {
+      host.innerHTML = `<p class="home-one">사는 곳까지 넣으면 동네의 답이 나옵니다. <a href="${base}life/">태어난 해만으로 내 인생 연표 보기</a></p>`;
+      return;
+    }
+    const n = esc(d.name), href = `${base}dongne/${d.id}/`, ch = d.v.ch2045[0]!;
+    const st = d.s.students, s0 = st[d.lastSchool], s1 = st[2035];
+    const tile = (k: string, v: string, t: string, h: string) => `<a href="${h}"><span class="ha-k">${k}</span><strong>${v}</strong><span class="ha-n">${t}</span></a>`;
+    const age = p.born ? d.end - p.born : null;
+    host.innerHTML = `<h2>${n}, ${d.end}년</h2>
+      <p class="home-lead">인구는 ${int(d.s.pop[d.by])}명에서 ${int(d.s.pop[d.end])}명이 되고, 주민의 ${pct(d.s.old[d.end])}가 65세 이상입니다.${age != null && age <= 110 ? ` 그해 나는 ${age}세입니다.` : ""}</p>
+      <div class="ha">${[
+        tile("인구", show("ch2045", ch), `${d.by}년 대비 ${d.end}년`, `${href}#people`),
+        tile("84㎡ 아파트", show("price84", d.v.price84[0]), d.v.burden[0] == null ? "거래가 적어 비움" : `구입 부담률 ${show("burden", d.v.burden[0])}`, `${href}#home`),
+        s0 && s1 ? tile("초등학생", show("stu2035", s1 / s0 - 1), `2035년 ${int(s1)}명`, `${href}#school`) : "",
+        tile("이사", show("net", d.v.net[0]), "지난 1년, 주민 1천 명당", `${href}#move`),
+        tile("75세 이상", show("old75x", d.v.old75x[0]), `${d.end}년, 지금의`, `${href}#care`),
+      ].join("")}</div>
+      <p class="rp-more"><a href="${href}">${n} 리포트 전체 보기</a><a href="${base}life/">내 인생 연표 보기</a><a href="${base}compare/?a=${d.id}">다른 동네와 비교</a></p>`;
+  });
+  window.addEventListener("profile:submit", () => { if (!host.hidden) host.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); });
+</script>

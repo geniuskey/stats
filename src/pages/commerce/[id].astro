@@ -219,6 +219,7 @@ const storeCountSpec = {
         {r.oversupply && <span> <span class="badge"><span class="dot" style="background:var(--serious)"></span>점포 과잉 신호</span></span>}
       </p>
       <PageMeta basis={`사업체 ${y0}~${y1}년 · 인구 ${consLast}년 실측 · ${consEnd}년까지 인구추계`} orgs={["통계청", "고용노동부", "행정안전부"]} />
+      <p class="rp-more"><a href={`${base}dongne/${r.id}/`}>{r.name} 리포트: 인구·집값·학교·돌봄까지</a></p>
       </div>
       <KoreaMap metrics={mapMetrics} names={names} links={links} notes={notes} only={r.sidoCode} highlight={r.id} compact h={2} title={`${sidoSum?.name ?? r.sido} 안에서 ${r.name}`} sub="굵은 테두리 = 이 지역. 다른 지역을 누르면 이동합니다" note={projNote} source={[SRC.demo, SRC.biz, SRC.mig, SRC.pop]} />
     </section>

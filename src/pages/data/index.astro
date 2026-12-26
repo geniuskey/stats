@@ -1,0 +1,52 @@
+---
+import Base from "../../layouts/Base.astro";
+import PageMeta from "../../components/PageMeta.astro";
+import { INDICATORS, GROUPS, show } from "../../lib/indicators";
+import { REGIONS, median, N, BY, END } from "../../lib/region";
+const base = import.meta.env.BASE_URL;
+const files = [
+  { href: "data/regions.csv", name: "시군구 통합 지표", file: "regions.csv", rows: `${N}행, 지표 ${INDICATORS.length}개`, desc: "한 줄에 시군구 하나. 인구, 이사, 집값, 학교, 의료·돌봄, 일자리를 같은 지역 기준으로 맞춘 표입니다." },
+  { href: "data/regions-yearly.csv", name: "시군구 연도별 추계", file: "regions-yearly.csv", rows: `${N}곳 × 2015~${END}년`, desc: "인구(저위·중위·고위), 65세 이상 비중, 초등학생 수. 실측과 추계를 열로 구분했습니다." },
+];
+const miss = (k: string) => REGIONS.filter((r) => r.v[k] == null).length;
+---
+<Base title="데이터 내려받기: 시군구 통합 지표 CSV" active="data" description={`전국 시군구 ${N}곳의 인구 추계, 이사, 아파트 실거래, 학교, 요양·의료, 일자리 지표 ${INDICATORS.length}개를 한 표로 맞춘 CSV와 데이터 사전.`}>
+  <div class="wrap">
+    <section class="hero">
+      <h1>데이터 내려받기</h1>
+      <p class="lede">기관마다 다른 지역 코드와 기준 시점을 시군구 {N}곳으로 맞춘 결과입니다. 기사, 연구, 수업에 바로 쓸 수 있게 CSV로 드립니다.</p>
+    </section>
+    <ul class="dl">
+      {files.map((f) => (
+        <li>
+          <div><h2>{f.name}</h2><p>{f.desc}</p><p class="small muted">{f.file}, {f.rows}, UTF-8</p></div>
+          <a class="btn btn-primary" href={`${base}${f.href}`} download={f.file}>CSV 받기</a>
+        </li>
+      ))}
+    </ul>
+    <section class="section" id="cite">
+      <h2>쓸 때 지켜 주세요</h2>
+      <ul class="dl-rules">
+        <li>출처를 함께 적어 주세요: <strong>숫자 너머(stats.euiyun.com), 원자료 통계청 KOSIS·행정안전부·국토교통부 등</strong>.</li>
+        <li>{BY + 1}년 이후 인구와 학생 수는 추계입니다. 실측처럼 쓰지 말고 저위~고위 범위를 함께 적어 주세요.</li>
+        <li>독자적으로 계산한 값이며 국가승인통계가 아닙니다. 같은 엔진의 과거 오차는 <a href={`${base}track/`}>예측 성적표</a>에 있습니다.</li>
+      </ul>
+    </section>
+    <section class="section" id="dict">
+      <h2>데이터 사전</h2>
+      <p class="section-desc">regions.csv의 열 이름과 뜻입니다. 비율은 0.1이 10%입니다.</p>
+      <div class="table-wrap"><table class="dict">
+        <thead><tr><th>열</th><th>지표</th><th>뜻</th><th>단위</th><th class="num">전국 중간</th><th class="num">빈 곳</th></tr></thead>
+        <tbody>
+          {GROUPS.map((g) => (
+            <Fragment>
+              <tr class="rp-sep"><th colspan="6">{g.name}</th></tr>
+              {INDICATORS.filter((d) => d.group === g.key).map((d) => <tr><td><code>{d.key}</code></td><td>{d.label}</td><td>{d.def}</td><td>{d.unit}</td><td class="num">{show(d.key, median[d.key])}</td><td class="num">{miss(d.key) || "없음"}</td></tr>)}
+            </Fragment>
+          ))}
+        </tbody>
+      </table></div>
+      <PageMeta basis={`인구 ${BY}년 말 · 학교 2026년 · 최근 12개월 이사와 실거래`} orgs={["행정안전부", "통계청", "국토교통부", "교육부", "국민건강보험공단", "고용노동부"]} method={`${base}methodology/`} />
+    </section>
+  </div>
+</Base>

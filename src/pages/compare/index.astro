@@ -1,0 +1,147 @@
+---
+// 동네 비교: 시군구 2~3곳을 나란히. 주소(?a=&b=&c=)로 공유할 수 있다.
+import Base from "../../layouts/Base.astro";
+import PageMeta from "../../components/PageMeta.astro";
+import { REGIONS, regionById, median, N, BY, END } from "../../lib/region";
+const base = import.meta.env.BASE_URL;
+// 처음 온 사람을 위한 예: 서로 붙어 있거나 자주 견주는 곳
+const PAIRS: [string, string][] = [["41130", "41460"], ["44130", "44200"], ["36110", "30200"], ["26350", "26500"], ["11440", "11200"], ["28185", "41590"]].filter(([a, b]) => regionById[a] && regionById[b]) as [string, string][];
+const label = (id: string) => (id === "36110" ? "세종시" : regionById[id].name);
+const med = Object.fromEntries(Object.entries(median).map(([k, v]) => [k, Math.round(v * 1e4) / 1e4]));
+---
+<Base title="동네 비교: 인구·집값·학교·이사·의료를 나란히" active="compare" description={`시군구 ${N}곳 중 두세 곳을 골라 ${END}년까지의 인구, 84㎡ 아파트 값, 초등학생, 이사, 요양·의료, 일자리 16개 지표를 나란히 비교합니다.`}>
+  <div class="wrap">
+    <section class="hero">
+      <h1>동네 비교</h1>
+      <p class="lede">이사할 곳을 고르거나 부모님 동네와 견줄 때, 두세 곳을 같은 기준으로 나란히 놓아 보세요.</p>
+      <form class="cp-form" id="cp-form" autocomplete="off">
+        {["a", "b", "c"].map((k, i) => (
+          <div class="pf-f">
+            <label for={`cp-${k}`}><i class={`cp-dot cp-${k}`} aria-hidden="true"></i>{["첫째 동네", "둘째 동네", "셋째 동네 (선택)"][i]}</label>
+            <div class="born-combo">
+              <input id={`cp-${k}`} type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls={`cp-${k}-list`} placeholder="시·군·구 이름" autocomplete="off" />
+              <ul id={`cp-${k}-list`} class="born-combo-list" role="listbox" aria-label="후보" hidden></ul>
+            </div>
+          </div>
+        ))}
+        <button type="submit" class="btn btn-primary">비교</button>
+      </form>
+      <p class="cp-ex small"><span class="muted">예:</span> {PAIRS.map(([a, b]) => <a href={`${base}compare/?a=${a}&b=${b}`}>{label(a)}, {label(b)}</a>)}</p>
+    </section>
+
+    <p class="cp-empty" id="cp-empty">두 곳을 고르면 여기에 비교가 나타납니다.</p>
+    <div id="cp-out" hidden>
+      <section class="section" style="margin-top:8px">
+        <h2 id="cp-title">비교</h2>
+        <div id="cp-diff"></div>
+      </section>
+      <section class="section">
+        <h2>16개 지표</h2>
+        <p class="section-desc">작은 숫자는 전국 {N}곳 가운데 높은 순 순위입니다. 높다고 좋은 것은 아닙니다.</p>
+        <div class="table-wrap"><table class="cp-t"><thead id="cp-th"></thead><tbody id="cp-tb"></tbody></table></div>
+      </section>
+      <section class="section">
+        <h2>앞으로의 추이</h2>
+        <p class="section-desc">{BY}년(학생은 2026년)까지 실측이고 이후는 자체 추계 중위입니다. 크기가 다른 동네를 견줄 수 있게 인구와 학생 수는 지금을 100으로 놓았습니다.</p>
+        <div class="grid grid-2" id="cp-charts">
+          {[["pop", `인구 (${BY}년 = 100)`], ["old", "65세 이상 비중"], ["stu", "초등학생 (2026년 = 100)"], ["price", "84㎡ 아파트 값"]].map(([k, t]) => (
+            <div class="card"><h3 class="card-title">{t}</h3>{k === "price" && <p class="card-sub">연도별 실거래, 마지막 점은 최근 12개월</p>}<div class="chart" data-cp={k}></div><p class="small muted cp-none" hidden>자료가 있는 동네가 없습니다.</p></div>
+          ))}
+        </div>
+      </section>
+    </div>
+    <section class="section" id="method">
+      <details class="rp-method"><summary>지표의 뜻과 출처</summary>
+        <p>지표 정의는 <a href={`${base}data/#dict`}>데이터 사전</a>에 있습니다. 인구·학생 전망은 최근 추세가 이어진다는 가정의 시나리오이며 개발 계획은 반영하지 않습니다. 집값 부담률은 시도 평균 가구소득으로 계산합니다.</p>
+      </details>
+      <PageMeta basis={`인구 ${BY}년 말 · 최근 12개월 이사와 실거래 · ${END}년까지 추계`} orgs={["행정안전부", "통계청", "국토교통부", "교육부", "국민건강보험공단", "고용노동부"]} />
+    </section>
+    <script type="application/json" id="cp-med" set:html={JSON.stringify(med)} />
+  </div>
+</Base>
+
+<script>
+  import { regionCombo, loadRegions } from "../../lib/regionCombo";
+  import { fetchRegion } from "../../lib/regionFetch";
+  import { GROUPS, INDICATORS, show, type RegionData } from "../../lib/indicators";
+  import { getProfile, pageJson, esc, type Region } from "../../lib/profile";
+  import { mount, type Pt } from "../../lib/charts";
+
+  const med = pageJson("cp-med") as Record<string, number>;
+  const KEYS = ["a", "b", "c"] as const;
+  const COLORS = ["var(--series-1)", "var(--series-2)", "var(--series-3)"];
+  const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+  const combos = KEYS.map((k) => regionCombo($<HTMLInputElement>(`cp-${k}`), $(`cp-${k}-list`)));
+  const base = import.meta.env.BASE_URL;
+  const asRegion = (d: RegionData): Region => ({ id: d.id, name: d.name, sido: d.sido, sidoCode: d.id.slice(0, 2) });
+  const full = (d: RegionData) => (d.name.startsWith(d.sido) ? d.name : `${d.sido} ${d.name}`);
+
+  function render(ds: RegionData[]) {
+    $("cp-empty").hidden = ds.length >= 2;
+    $("cp-out").hidden = ds.length < 2;
+    if (ds.length < 2) return;
+    // 같은 이름(중구 등)이 겹치면 시도까지 붙인다
+    const dup = new Set(ds.map((d) => d.name)).size < ds.length;
+    const nm = (d: RegionData) => (dup ? full(d) : d.name);
+    $("cp-title").textContent = ds.map(full).join(", ");
+    // 가장 크게 갈리는 지표: 전국 순위 위치의 차이가 큰 순, 분야마다 하나
+    const pos = (d: RegionData, k: string) => { const [, r, n] = d.v[k]; return r == null ? null : 1 - (r - 1) / (n - 1); };
+    const diffs = INDICATORS.map((ind) => {
+      const ps = ds.map((d) => ({ d, p: pos(d, ind.key) })).filter((x) => x.p != null) as { d: RegionData; p: number }[];
+      if (ps.length < 2) return null;
+      ps.sort((x, y) => y.p - x.p);
+      return { ind, gap: ps[0].p - ps[ps.length - 1].p };
+    }).filter((x): x is NonNullable<typeof x> => !!x && x.gap > 0.15).sort((x, y) => y.gap - x.gap);
+    const seen = new Set<string>();
+    const top = diffs.filter((x) => !seen.has(x.ind.group) && seen.add(x.ind.group)).slice(0, 3);
+    $("cp-diff").innerHTML = top.length
+      ? `<p class="section-desc">전국에서의 위치가 가장 크게 갈리는 지표입니다.</p><ul class="cp-diff" style="--n:${ds.length}">${top.map((x) => `<li><span class="cp-diff-k">${esc(x.ind.label)}</span>${ds.map((d, i) => `<span><i class="cp-dot cp-${KEYS[i]}" aria-hidden="true"></i>${esc(nm(d))} <b>${esc(show(x.ind.key, d.v[x.ind.key][0]))}</b></span>`).join("")}</li>`).join("")}</ul>`
+      : `<p class="section-desc">전국에서의 위치가 모든 지표에서 비슷한 동네들입니다.</p>`;
+    $("cp-th").parentElement!.style.setProperty("--c", String(ds.length + 1));
+    $("cp-th").innerHTML = `<tr><th>지표</th>${ds.map((d, i) => `<th class="num"><i class="cp-dot cp-${KEYS[i]}" aria-hidden="true"></i><a href="${base}dongne/${d.id}/">${esc(nm(d))}</a></th>`).join("")}<th class="num">전국 중간</th></tr>`;
+    $("cp-tb").innerHTML = GROUPS.map((g) => `<tr class="rp-sep"><th colspan="${ds.length + 2}">${g.name}</th></tr>` + INDICATORS.filter((x) => x.group === g.key).map((x) =>
+      `<tr><td title="${esc(x.def)}">${esc(x.label)}</td>${ds.map((d) => { const [v, r] = d.v[x.key]; return `<td class="num"><strong>${esc(show(x.key, v))}</strong>${r ? `<small>${r}위</small>` : ""}</td>`; }).join("")}<td class="num muted">${esc(show(x.key, med[x.key]))}</td></tr>`).join("")).join("");
+    // 추이
+    const series = (f: (d: RegionData) => [string, number][]) => ds.map((d, i) => ({ name: nm(d), color: COLORS[i], label: true, data: f(d).map(([y, v]) => [+y, v] as Pt) })).filter((s) => s.data.length > 1);
+    const idx = (o: Record<string, number>, y0: number) => (o[y0] ? Object.entries(o).filter(([y]) => +y >= 2015).map(([y, v]) => [y, Math.round((v / o[y0]) * 1000) / 10] as [string, number]) : []);
+    const specs: Record<string, any> = {
+      pop: { yFormat: "int", projStart: ds[0].by, zeroBased: false, hLines: [{ y: 100, label: "" }], series: series((d) => idx(d.s.pop, d.by)) },
+      old: { yFormat: "pct", projStart: ds[0].by, series: series((d) => Object.entries(d.s.old)) },
+      stu: { yFormat: "int", projStart: ds[0].lastSchool, zeroBased: false, hLines: [{ y: 100, label: "" }], series: series((d) => idx(d.s.students, d.lastSchool)) },
+      price: { yFormat: "manwon", zeroBased: false, series: series((d) => Object.entries(d.s.price84)) },
+    };
+    document.querySelectorAll<HTMLElement>("[data-cp]").forEach((h) => {
+      const s = specs[h.dataset.cp!];
+      const none = !s.series.length;
+      h.hidden = none;
+      h.parentElement!.querySelector<HTMLElement>(".cp-none")!.hidden = !none;
+      if (!none) mount(h, { type: "line", height: 250, legend: true, ...s });
+    });
+  }
+
+  let seq = 0;
+  async function load(ids: (string | null)[]) {
+    const my = ++seq;
+    const all = await Promise.all(ids.map((id) => (id ? fetchRegion(id) : null)));
+    if (my !== seq) return;
+    combos.forEach((c, i) => c.set(all[i] ? asRegion(all[i]!) : null));
+    render(all.filter((d, i): d is RegionData => !!d && all.findIndex((x) => x?.id === d.id) === i));
+  }
+  const fromUrl = () => { const q = new URLSearchParams(location.search); return KEYS.map((k) => q.get(k)); };
+  $("cp-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    await loadRegions();
+    const rs = combos.map((c) => c.resolve());
+    if (rs.some((r) => r === undefined)) return;
+    const ids = rs.map((r) => r?.id ?? null);
+    const u = new URL(location.href);
+    KEYS.forEach((k, i) => (ids[i] ? u.searchParams.set(k, ids[i]!) : u.searchParams.delete(k)));
+    if (u.href !== location.href) history.pushState(null, "", u);
+    load(ids);
+  });
+  window.addEventListener("popstate", () => load(fromUrl()));
+  const init = fromUrl();
+  // 주소에 아무것도 없으면 저장된 내 동네를 첫 칸에 채워 둔다 (주소에는 쓰지 않는다)
+  if (init.some(Boolean)) load(init);
+  else { const r = getProfile().region; if (r) combos[0].set(r); }
+</script>
